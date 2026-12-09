@@ -1,0 +1,115 @@
+import { useState } from 'react';
+import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { area, createProject, rectRoom, t, type Lang, type Preferences, type Project } from '@decor/scene';
+import { Button, Row, colors } from './ui';
+
+interface Props {
+  projects: Project[];
+  lang: Lang;
+  prefs: Preferences;
+  onOpen(p: Project): void;
+  onCreate(p: Project): void;
+  onDelete(id: string): void;
+  onDemo(): void;
+  onPrefs(p: Preferences): void;
+  onToggleLang(): void;
+}
+
+/**
+ * Project list and "new room". Until the ARCore capture module lands
+ * (slice 3), a room starts from typed dimensions; tape-measure correction
+ * already works in the editor.
+ */
+export function HomeScreen({ projects, lang, prefs, onOpen, onCreate, onDelete, onDemo, onPrefs, onToggleLang }: Props) {
+  const [form, setForm] = useState<{ name: string; w: string; l: string; h: string } | null>(null);
+
+  const create = () => {
+    if (!form) return;
+    const w = parseFloat(form.w);
+    const l = parseFloat(form.l);
+    const h = parseFloat(form.h);
+    if (!(w >= 1.5 && w <= 20 && l >= 1.5 && l <= 20 && h >= 2 && h <= 6)) return;
+    onCreate(createProject(form.name.trim() || t('newRoom', lang), rectRoom(w, l, h)));
+    setForm(null);
+  };
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={{ padding: 16, gap: 14 }}>
+      <Row>
+        <Text style={styles.h1}>{t('appName', lang)}</Text>
+        <Button label={t('language', lang)} onPress={onToggleLang} />
+      </Row>
+
+      {form ? (
+        <View style={styles.card}>
+          <Text style={styles.h2}>{t('newRoom', lang)}</Text>
+          <Field label={t('roomName', lang)} value={form.name} onChange={(name) => setForm({ ...form, name })} />
+          <Row>
+            <Field label={t('width', lang)} value={form.w} numeric onChange={(w) => setForm({ ...form, w })} />
+            <Field label={t('length', lang)} value={form.l} numeric onChange={(l) => setForm({ ...form, l })} />
+          </Row>
+          <Field label={t('height', lang)} value={form.h} numeric onChange={(h) => setForm({ ...form, h })} />
+          <Row>
+            <Button kind="primary" label={t('create', lang)} onPress={create} style={{ flex: 1 }} />
+            <Button label={t('cancel', lang)} onPress={() => setForm(null)} style={{ flex: 1 }} />
+          </Row>
+        </View>
+      ) : (
+        <Row>
+          <Button kind="primary" icon="＋" label={t('newRoom', lang)} onPress={() => setForm({ name: '', w: '4.5', l: '3.6', h: '2.9' })} style={{ flex: 1 }} />
+          <Button icon="🏠" label={t('openDemo', lang)} onPress={onDemo} style={{ flex: 1 }} />
+        </Row>
+      )}
+
+      <Text style={styles.h2}>{t('myRooms', lang)}</Text>
+      {projects.length === 0 ? <Text style={styles.muted}>—</Text> : null}
+      {projects.map((p) => (
+        <View key={p.id} style={styles.card}>
+          <Row>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.projectName}>{p.name}</Text>
+              <Text style={styles.muted}>
+                {area(p.room.polygon).toFixed(1)} m² · {p.items.length} {t('furniture', lang)}
+              </Text>
+            </View>
+            <Button kind="primary" label="Open" onPress={() => onOpen(p)} />
+            <Button compact icon="🗑" label={t('delete', lang)} onPress={() => onDelete(p.id)} />
+          </Row>
+        </View>
+      ))}
+
+      <View style={styles.card}>
+        <Row>
+          <Text style={[styles.projectName, { flex: 1 }]}>{t('learning', lang)}</Text>
+          <Switch accessibilityLabel={t('learning', lang)} value={prefs.enabled} onValueChange={(enabled) => onPrefs({ ...prefs, enabled })} />
+        </Row>
+        <Button label={t('resetLearning', lang)} onPress={() => onPrefs({ enabled: prefs.enabled, styles: {}, categories: {}, finishes: {} })} />
+      </View>
+    </ScrollView>
+  );
+}
+
+function Field({ label, value, onChange, numeric }: { label: string; value: string; onChange(s: string): void; numeric?: boolean }) {
+  return (
+    <View style={{ flex: 1, gap: 4 }}>
+      <Text style={styles.muted}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        style={styles.input}
+        value={value}
+        onChangeText={onChange}
+        keyboardType={numeric ? 'decimal-pad' : 'default'}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  h1: { flex: 1, fontSize: 24, fontWeight: '800', color: colors.ink },
+  h2: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  muted: { fontSize: 14, color: colors.muted },
+  projectName: { fontSize: 16, fontWeight: '700', color: colors.ink },
+  card: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, gap: 10, borderWidth: 1, borderColor: colors.line },
+  input: { minHeight: 48, borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 12, fontSize: 16, color: colors.ink, backgroundColor: '#fff' },
+});

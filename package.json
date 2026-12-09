@@ -1,0 +1,14 @@
+{
+  "name": "intelligent-home-decor-assistant",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "npm run test --workspace @decor/scene",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "web": "npm run dev --workspace web",
+    "mobile": "npm run start --workspace mobile"
+  }
+}

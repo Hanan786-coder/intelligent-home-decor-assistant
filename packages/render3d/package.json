@@ -1,0 +1,19 @@
+{
+  "name": "@decor/render3d",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Three.js scene for the room, furniture and overlays. Shared by the mobile app (expo-gl) and the web viewer (WebGL2).",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@decor/scene": "*",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "~6.0.3"
+  }
+}
