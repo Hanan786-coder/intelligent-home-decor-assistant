@@ -78,3 +78,69 @@ The Android SDK, emulator images and Gradle cache live on D: (`D:\Android`, `D:\
 Without step 2 the app still shares, using links that carry the design.
 
 What is stored: room outline, doors and windows, furniture and finishes. Camera images from scanning never leave the phone. When AR preview is used without Supabase, the design is sent to your own site in the model link to build the 3D model.
+
+## Testing on a phone (for teammates)
+
+You need an Android phone that supports ARCore (the Samsung Galaxy S20 FE does). Pick **one** way to get the app on it.
+
+### Option A: install an APK (easiest, no computer needed)
+
+Someone with the project set up builds the APK once and sends it to you:
+
+```powershell
+cd apps/mobile
+npx expo prebuild --platform android   # only if apps/mobile/android doesn't exist yet
+cd android
+.\gradlew assembleRelease
+```
+
+The file is `apps/mobile/android/app/build/outputs/apk/release/app-release.apk` (about 50 MB). Send it by USB, Google Drive or WhatsApp (as a document). Don't commit it to git.
+
+On the phone: open the APK, allow **Install unknown apps** for the app you opened it from, and install. Play Protect may warn that the app is unknown. Choose **Install anyway**; it's signed with a test key, not a Play Store key.
+
+### Option B: run it from your own computer
+
+Needs Node 20+, Git, and [Android Studio](https://developer.android.com/studio) (for the Android SDK and Java).
+
+1. On the phone: **Settings → About phone → Software information**, tap **Build number** 7 times. Then **Settings → Developer options → USB debugging** on.
+2. On the computer:
+
+   ```powershell
+   git clone https://github.com/MuazzamShafiq/intelligent-home-decor-assistant.git
+   cd intelligent-home-decor-assistant
+   npm install
+   cd apps/mobile
+   npx expo run:android
+   ```
+
+3. Plug the phone in by USB and tap **Allow** on the "Allow USB debugging?" prompt. The first build takes 30–60 minutes; later ones are much faster. The app opens on the phone by itself.
+
+Quick look without building: install **Expo Go** from the Play Store, run `npm run mobile` instead, and scan the QR code. Everything works except room scanning.
+
+### What to test
+
+Go through these and note anything that fails, looks wrong or is confusing (a screenshot or screen recording helps a lot). Try some of it with the language switched to **Urdu**.
+
+**Scanning a room** (APK or Option B only)
+1. Home → **Scan a room**. Allow the camera.
+2. Point at the floor and move slowly until the floor is found. Check the tips make sense (try a dark corner, and moving fast) and the phone vibrates when there's a problem.
+3. Stand back, aim the centre dot at each floor corner in turn, and tap **Add corner**. Check the live distance in cm looks right. Try **Undo**.
+4. Tap **Finish**, give the room a name and height, and save.
+5. Measure one wall with a tape and compare it with the app's length (Measure tab). **Write down both numbers**; this is our accuracy result.
+6. Doors & windows tab: add a door and a window, move them, delete one.
+
+**Designing**
+1. Add furniture from the Furniture tab. Try the suggested blue spots.
+2. Drag pieces, rotate them, change wood and fabric, wall paint and floor. Undo and redo.
+3. Put a piece in front of the door, overlapping another piece, or too close to a wall. You should get red or amber warnings that explain the problem.
+4. Close the app completely and reopen it: the room should still be there.
+
+**Sharing, carpenter sheet and AR** (Share tab)
+1. **Share**: send the link to yourself and open it on another device. The 3D room should load. Click it to pin a comment. (Comments only reach the designer once Supabase is set up; see above.)
+2. **Carpenter sheet**: a PDF should open with the room plan and drawings, in English and Urdu. Check the Urdu text reads correctly and the sizes match the room.
+3. **AR preview**: only works once the website is deployed on https. It should open Google's AR viewer and place the furniture at real size.
+
+**Also note**
+- Phone model and Android version.
+- Anything slow, laggy or hard to tap.
+- Crashes: what you did just before.
