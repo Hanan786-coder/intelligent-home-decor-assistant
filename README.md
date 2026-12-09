@@ -13,8 +13,8 @@ Status, honestly:
 | Shared logic (rooms, scan clean-up, clearance, suggestions, links) | Unit tests |
 | AR model (GLB) and carpenter sheet generators | Unit tests; GLB parsed back with three.js; sheet checked in a browser |
 | Web viewer, `/sheet`, `/api/ar` | Run in a browser on this PC |
-| Phone app | Typechecks and bundles. Native Android build not yet confirmed. **Not yet run on a phone** |
-| ARCore scanning | Written, not yet compiled or run. **Needs testing on the S20 FE** |
+| Phone app | Typechecks, bundles, and the Android debug APK builds. **Not yet run on a phone** |
+| ARCore scanning | Compiles. **Needs testing on the S20 FE** |
 | Supabase sharing and comments | Typechecks and builds. **Not run against a real Supabase project yet** |
 | Scene Viewer AR | Link format unit-tested. **Needs a deployed https site and the phone** |
 
@@ -62,12 +62,12 @@ npm run mobile           # Expo dev server; scan the QR code with Expo Go on the
 Everything except scanning works in **Expo Go**. Scanning uses ARCore, so it needs a development build. Plug the phone in with USB debugging on, then:
 
 ```powershell
-$env:ANDROID_HOME='D:\Android\Sdk'; $env:GRADLE_USER_HOME='D:\gradle'; $env:TEMP='D:\tmp'; $env:TMP='D:\tmp'
+$env:ANDROID_HOME='D:\Android\Sdk'; $env:ANDROID_USER_HOME='D:\Android\user'; $env:GRADLE_USER_HOME='D:\gradle'; $env:TEMP='D:\tmp'; $env:TMP='D:\tmp'
 cd apps/mobile
 npx expo run:android
 ```
 
-The Android SDK, emulator images and Gradle cache live on D: (`D:\Android`, `D:\gradle`).
+The Android SDK, emulator images and Gradle cache live on D: (`D:\Android`, `D:\gradle`). The first build takes about 50 minutes (it downloads tools and compiles C++); later builds reuse the cache. A debug APK ends up in `apps/mobile/android/app/build/outputs/apk/debug/`.
 
 ### Sharing, comments and AR (optional setup)
 
