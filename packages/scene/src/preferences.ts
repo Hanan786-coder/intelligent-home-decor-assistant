@@ -10,9 +10,14 @@ export interface Preferences {
   styles: Record<string, number>;
   categories: Record<string, number>;
   finishes: Record<string, number>;
+  /** Finished scans; after a few, scan tips get shorter (proposal §8b). */
+  scans?: number;
 }
 
-export const emptyPreferences = (): Preferences => ({ enabled: true, styles: {}, categories: {}, finishes: {} });
+export const emptyPreferences = (): Preferences => ({ enabled: true, styles: {}, categories: {}, finishes: {}, scans: 0 });
+
+/** Experienced scanners get the short version of each tip. */
+export const isExperiencedScanner = (p: Preferences) => p.enabled && (p.scans ?? 0) >= 2;
 
 export type PreferenceEvent =
   | { type: 'add'; entry: CatalogEntry }

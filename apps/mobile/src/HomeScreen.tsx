@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { area, createProject, rectRoom, t, type Lang, type Preferences, type Project } from '@decor/scene';
 import { Button, Row, colors } from './ui';
@@ -11,6 +11,9 @@ interface Props {
   onCreate(p: Project): void;
   onDelete(id: string): void;
   onDemo(): void;
+  onScan(): void;
+  /** Changes when the scan screen asks to type sizes instead. */
+  openNewForm?: number;
   onPrefs(p: Preferences): void;
   onToggleLang(): void;
 }
@@ -20,8 +23,11 @@ interface Props {
  * (slice 3), a room starts from typed dimensions; tape-measure correction
  * already works in the editor.
  */
-export function HomeScreen({ projects, lang, prefs, onOpen, onCreate, onDelete, onDemo, onPrefs, onToggleLang }: Props) {
+export function HomeScreen({ projects, lang, prefs, onOpen, onCreate, onDelete, onDemo, onScan, openNewForm, onPrefs, onToggleLang }: Props) {
   const [form, setForm] = useState<{ name: string; w: string; l: string; h: string } | null>(null);
+  useEffect(() => {
+    if (openNewForm) setForm({ name: '', w: '4.5', l: '3.6', h: '2.9' });
+  }, [openNewForm]);
 
   const create = () => {
     if (!form) return;
@@ -55,10 +61,13 @@ export function HomeScreen({ projects, lang, prefs, onOpen, onCreate, onDelete, 
           </Row>
         </View>
       ) : (
-        <Row>
-          <Button kind="primary" icon="＋" label={t('newRoom', lang)} onPress={() => setForm({ name: '', w: '4.5', l: '3.6', h: '2.9' })} style={{ flex: 1 }} />
-          <Button icon="🏠" label={t('openDemo', lang)} onPress={onDemo} style={{ flex: 1 }} />
-        </Row>
+        <View style={{ gap: 8 }}>
+          <Button kind="primary" icon="📷" label={t('scanRoom', lang)} onPress={onScan} />
+          <Row>
+            <Button icon="📏" label={t('typeSizes', lang)} onPress={() => setForm({ name: '', w: '4.5', l: '3.6', h: '2.9' })} style={{ flex: 1 }} />
+            <Button icon="🏠" label={t('openDemo', lang)} onPress={onDemo} style={{ flex: 1 }} />
+          </Row>
+        </View>
       )}
 
       <Text style={styles.h2}>{t('myRooms', lang)}</Text>

@@ -1,11 +1,13 @@
-import { useMemo, useRef, useState } from 'react';
-import { ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   CATALOG,
   FLOOR_FINISHES,
   WALL_PAINTS,
   createHistory,
-  encodeProject,
+  addOpening,
+  moveOpening,
+  removeOpening,
   findEntry,
   findIssues,
   getEntry,
@@ -30,17 +32,19 @@ import {
   centroid,
   type History,
   type Lang,
+  type PinComment,
   type Preferences,
   type Project,
   type Suggestion,
 } from '@decor/scene';
 import { DesignCanvas, type DesignCanvasHandle } from './DesignCanvas';
+import { listComments } from '@decor/cloud';
+import { db } from './cloud';
+import { SharePanel } from './SharePanel';
 import { Button, CATEGORY_ICON, Row, colors } from './ui';
 
-/** Where the web viewer is deployed. Set EXPO_PUBLIC_WEB_URL in apps/mobile/.env. */
-const WEB_URL = process.env.EXPO_PUBLIC_WEB_URL ?? 'http://localhost:3000';
-
-type Panel = 'furniture' | 'walls' | 'floor' | 'measure';
+type Panel = 'furniture' | 'walls' | 'floor' | 'measure' | 'openings' | 'share';
+const PANELS: Panel[] = ['furniture', 'walls', 'floor', 'measure', 'openings', 'share'];
 
 interface Props {
   initial: Project;
@@ -57,10 +61,16 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>('furniture');
   const [placing, setPlacing] = useState<{ catalogId: string; suggestions: Suggestion[] } | null>(null);
+  const [comments, setComments] = useState<PinComment[]>([]);
+  const [focusComment, setFocusComment] = useState<string | null>(null);
   const dragOrigin = useRef<Project | null>(null);
   const canvas = useRef<DesignCanvasHandle>(null);
+  // The cloud link is kept outside the undo history: undoing an edit must not unshare the project.
+  const [cloud, setCloudState] = useState(initial.cloud);
+  const cloudRef = useRef(initial.cloud);
+  const save = (p: Project) => onChange({ ...p, cloud: cloudRef.current });
 
-  const project = history.present;
+  const project = useMemo(() => ({ ...history.present, cloud }), [history.present, cloud]);
   const issues = useMemo(() => findIssues(project.room, project.items), [project.room, project.items]);
   const selected = project.items.find((i) => i.id === selectedId) ?? null;
   const selectedEntry = selected ? findEntry(selected.catalogId) : undefined;
@@ -74,7 +84,7 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
   const commit = (next: Project) => {
     const stamped = { ...next, updatedAt: Date.now() };
     setHistory((h) => pushHistory(h, stamped));
-    onChange(stamped);
+    save(stamped);
   };
 
   const updateSelected = (patch: Partial<(typeof project.items)[number]>) => {
@@ -101,7 +111,7 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
     const origin = dragOrigin.current ?? h.present;
     dragOrigin.current = null;
     setHistory({ past: [...h.past, origin], present: next, future: [] });
-    onChange(next);
+    save(next);
   };
 
   // ----- Adding furniture via suggestions (predictive) -----
@@ -126,10 +136,25 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
     setSelectedId(null);
   };
 
-  const share = () => {
-    const url = `${WEB_URL}/view#${encodeProject(project)}`;
-    Share.share({ message: `${project.name}\n${url}` });
+  const setCloud = (next: Project['cloud']) => {
+    cloudRef.current = next;
+    setCloudState(next);
+    save(history.present);
   };
+
+  const stepHistory = (fn: typeof undo) => {
+    const h = fn(history);
+    setHistory(h);
+    save(h.present);
+  };
+
+  // Clients' comments, shown as pins as soon as the editor opens.
+  useEffect(() => {
+    if (db && cloud) listComments(db, cloud.id).then(setComments, () => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const pins = useMemo(() => comments.map((c, i) => ({ id: c.id, n: i + 1, point: c.point, active: c.id === focusComment })), [comments, focusComment]);
 
   // ----- Status banner: issues for the selected piece, else for the room -----
   const shown = selected ? issues.filter((i) => i.itemId === selected.id) : issues;
@@ -148,11 +173,10 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
       <Row style={styles.topBar}>
         <Button compact icon="←" label="Back" onPress={onBack} />
         <Text style={styles.title} numberOfLines={1}>{project.name}</Text>
-        <Button compact icon="↶" label={t('undo', lang)} onPress={() => setHistory(undo)} disabled={!history.past.length} />
-        <Button compact icon="↷" label={t('redo', lang)} onPress={() => setHistory(redo)} disabled={!history.future.length} />
+        <Button compact icon="↶" label={t('undo', lang)} onPress={() => stepHistory(undo)} disabled={!history.past.length} />
+        <Button compact icon="↷" label={t('redo', lang)} onPress={() => stepHistory(redo)} disabled={!history.future.length} />
         <Button compact icon="⌂" label={t('resetView', lang)} onPress={() => canvas.current?.resetCamera()} />
         <Button compact icon="▦" label="Top view" onPress={() => canvas.current?.topView()} />
-        <Button compact icon="🔗" label={t('share', lang)} onPress={share} />
         <Button label={t('language', lang)} onPress={onToggleLang} />
       </Row>
 
@@ -166,6 +190,7 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
           }}
           onDragStart={onDragStart}
           onMoveItem={onMoveItem}
+          pins={pins}
         />
         <View
           accessibilityLiveRegion="polite"
@@ -222,11 +247,11 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
           </View>
         ) : (
           <View style={{ gap: 10 }}>
-            <Row>
-              {(['furniture', 'walls', 'floor', 'measure'] as Panel[]).map((p) => (
-                <Button key={p} kind={panel === p ? 'primary' : 'plain'} label={t(p, lang)} onPress={() => setPanel(p)} style={{ flex: 1 }} />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              {PANELS.map((p) => (
+                <Button key={p} kind={panel === p ? 'primary' : 'plain'} label={t(p, lang)} onPress={() => setPanel(p)} />
               ))}
-            </Row>
+            </ScrollView>
             {panel === 'furniture' ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                 {rankCatalog(CATALOG, prefs).map((e) => (
@@ -243,8 +268,22 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
               <Swatches title={t('walls', lang)} ids={WALL_PAINTS} value={project.wallPaint} lang={lang} onPick={(id) => commit({ ...project, wallPaint: id })} />
             ) : panel === 'floor' ? (
               <Swatches title={t('floor', lang)} ids={FLOOR_FINISHES} value={project.floorFinish} lang={lang} onPick={(id) => commit({ ...project, floorFinish: id })} />
-            ) : (
+            ) : panel === 'measure' ? (
               <MeasurePanel project={project} lang={lang} onApply={commit} />
+            ) : panel === 'openings' ? (
+              <OpeningsPanel project={project} lang={lang} onApply={commit} />
+            ) : (
+              <SharePanel
+                project={project}
+                lang={lang}
+                onCloud={setCloud}
+                comments={comments}
+                onComments={setComments}
+                onFocusComment={(c) => {
+                  setFocusComment(c.id);
+                  if (c.itemId) setSelectedId(c.itemId);
+                }}
+              />
             )}
           </View>
         )}
@@ -312,6 +351,39 @@ function Swatches({ title, ids, value, lang, onPick }: { title: string; ids: str
         })}
       </ScrollView>
     </View>
+  );
+}
+
+/** Doors and windows: needed after a scan, which only finds the corners. */
+function OpeningsPanel({ project, lang, onApply }: { project: Project; lang: Lang; onApply(p: Project): void }) {
+  const walls = getWalls(project.room);
+  const setRoom = (room: Project['room']) => onApply({ ...project, room });
+  return (
+    <ScrollView style={{ maxHeight: 230 }} contentContainerStyle={{ gap: 8 }}>
+      {walls.map((w) => (
+        <View key={w.index} style={{ gap: 6 }}>
+          <Row>
+            <Text style={styles.wallLabel}>
+              {t('wall', lang)} {w.index + 1} · {(w.length * 100).toFixed(0)} cm
+            </Text>
+            <Button icon="🚪" label={`+ ${t('door', lang)}`} onPress={() => setRoom(addOpening(project.room, 'door', w.index))} />
+            <Button icon="🪟" label={`+ ${t('window', lang)}`} onPress={() => setRoom(addOpening(project.room, 'window', w.index))} />
+          </Row>
+          {project.room.openings
+            .filter((o) => o.wallIndex === w.index)
+            .map((o) => (
+              <Row key={o.id} style={{ paddingStart: 12 }}>
+                <Text style={styles.wallLabel}>
+                  {o.kind === 'door' ? '🚪' : '🪟'} {Math.round(o.width * 100)} cm · {Math.round(o.offset * 100)} cm {lang === 'ur' ? 'کونے سے' : 'from corner'}
+                </Text>
+                <Button compact icon="◀" label="-10 cm" onPress={() => setRoom(moveOpening(project.room, o.id, -0.1))} />
+                <Button compact icon="▶" label="+10 cm" onPress={() => setRoom(moveOpening(project.room, o.id, 0.1))} />
+                <Button compact icon="✕" label={t('delete', lang)} onPress={() => setRoom(removeOpening(project.room, o.id))} />
+              </Row>
+            ))}
+        </View>
+      ))}
+    </ScrollView>
   );
 }
 

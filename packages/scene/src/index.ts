@@ -8,3 +8,5 @@ export * from './preferences';
 export * from './history';
 export * from './project';
 export * from './i18n';
+export * from './capture';
+export * from './links';

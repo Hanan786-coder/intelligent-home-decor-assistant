@@ -1,0 +1,303 @@
+package expo.modules.roomcapture
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
+import android.opengl.Matrix
+import android.util.Log
+import android.view.Surface
+import com.google.ar.core.ArCoreApk
+import com.google.ar.core.Camera
+import com.google.ar.core.Config
+import com.google.ar.core.Plane
+import com.google.ar.core.Session
+import com.google.ar.core.TrackingFailureReason
+import com.google.ar.core.TrackingState
+import com.google.ar.core.exceptions.CameraNotAvailableException
+import expo.modules.kotlin.AppContext
+import expo.modules.kotlin.viewevent.EventDispatcher
+import expo.modules.kotlin.views.ExpoView
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+
+/**
+ * Camera view for measuring a room by its floor corners.
+ *
+ * ARCore tracks the phone and finds horizontal planes; the lowest one is the
+ * floor. Every frame a ray from the screen centre (the aiming dot) is
+ * intersected with the floor plane. "Add corner" stores that point. Corner
+ * positions are projected back to the screen so JavaScript can draw the
+ * outline, and a throttled state event drives the coaching text.
+ *
+ * Only geometry leaves this view; camera images are never stored.
+ */
+class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(context, appContext), GLSurfaceView.Renderer {
+  override val shouldUseAndroidLayout = true
+
+  private val onFrameState by EventDispatcher()
+
+  private val surface = GLSurfaceView(context)
+  private val background = BackgroundRenderer()
+  private var session: Session? = null
+  private var installRequested = false
+  private var surfaceWidth = 1
+  private var surfaceHeight = 1
+  private var geometryDirty = true
+
+  private val lock = Any()
+  private val corners = mutableListOf<FloatArray>() // world x, y, z
+  private var lastHit: FloatArray? = null
+  private var floorY: Float? = null
+  private var lastEmit = 0L
+  private var errorReason: String? = null
+
+  private val viewMatrix = FloatArray(16)
+  private val projMatrix = FloatArray(16)
+  private val viewProj = FloatArray(16)
+
+  init {
+    surface.preserveEGLContextOnPause = true
+    surface.setEGLContextClientVersion(2)
+    surface.setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+    surface.setRenderer(this)
+    surface.renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+    addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+  }
+
+  // ---------- Lifecycle ----------
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    live.add(this)
+    resume()
+  }
+
+  override fun onDetachedFromWindow() {
+    live.remove(this)
+    pause()
+    session?.close()
+    session = null
+    super.onDetachedFromWindow()
+  }
+
+  fun resume() {
+    if (session == null) {
+      try {
+        val activity = appContext.currentActivity ?: return
+        if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+          errorReason = "camera_unavailable"
+          emitError()
+          return
+        }
+        when (ArCoreApk.getInstance().requestInstall(activity, !installRequested)) {
+          ArCoreApk.InstallStatus.INSTALL_REQUESTED -> {
+            installRequested = true
+            return
+          }
+          else -> {}
+        }
+        val s = Session(context)
+        val cfg = Config(s)
+        cfg.planeFindingMode = Config.PlaneFindingMode.HORIZONTAL
+        cfg.updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
+        cfg.focusMode = Config.FocusMode.AUTO
+        s.configure(cfg)
+        session = s
+        geometryDirty = true
+      } catch (e: Exception) {
+        Log.w(TAG, "ARCore session failed", e)
+        errorReason = "unsupported"
+        emitError()
+        return
+      }
+    }
+    try {
+      session?.resume()
+      surface.onResume()
+      errorReason = null
+    } catch (e: CameraNotAvailableException) {
+      errorReason = "camera_unavailable"
+      session = null
+      emitError()
+    }
+  }
+
+  fun pause() {
+    surface.onPause()
+    session?.pause()
+  }
+
+  // ---------- Commands from JavaScript ----------
+
+  fun addCorner(): Int = synchronized(lock) {
+    val hit = lastHit ?: return -1
+    corners.add(hit.copyOf())
+    corners.size
+  }
+
+  fun undoCorner(): Int = synchronized(lock) {
+    if (corners.isNotEmpty()) corners.removeAt(corners.size - 1)
+    corners.size
+  }
+
+  fun resetCorners(): Int = synchronized(lock) {
+    corners.clear()
+    0
+  }
+
+  fun getCorners(): List<Map<String, Double>> = synchronized(lock) {
+    corners.map { mapOf("x" to it[0].toDouble(), "z" to it[2].toDouble()) }
+  }
+
+  // ---------- GL thread ----------
+
+  override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+    GLES20.glClearColor(0f, 0f, 0f, 1f)
+    background.createOnGlThread()
+  }
+
+  override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
+    GLES20.glViewport(0, 0, width, height)
+    surfaceWidth = width
+    surfaceHeight = height
+    geometryDirty = true
+  }
+
+  override fun onDrawFrame(gl: GL10?) {
+    GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+    val s = session ?: return
+    try {
+      s.setCameraTextureName(background.textureId)
+      if (geometryDirty) {
+        s.setDisplayGeometry(displayRotation(), surfaceWidth, surfaceHeight)
+        geometryDirty = false
+      }
+      val frame = s.update()
+      background.draw(frame)
+      val camera = frame.camera
+
+      updateFloor(s)
+      val hit = if (camera.trackingState == TrackingState.TRACKING) aimAtFloor(camera) else null
+      synchronized(lock) { lastHit = hit }
+
+      val now = System.currentTimeMillis()
+      if (now - lastEmit >= 66) {
+        lastEmit = now
+        emitState(camera, hit)
+      }
+    } catch (e: Throwable) {
+      Log.w(TAG, "frame failed", e)
+    }
+  }
+
+  /** The floor is the lowest tracked upward-facing plane bigger than 0.25 m². */
+  private fun updateFloor(s: Session) {
+    var lowest: Float? = null
+    for (p in s.getAllTrackables(Plane::class.java)) {
+      if (p.trackingState != TrackingState.TRACKING || p.subsumedBy != null) continue
+      if (p.type != Plane.Type.HORIZONTAL_UPWARD_FACING) continue
+      if (p.extentX * p.extentZ < 0.25f) continue
+      val y = p.centerPose.ty()
+      if (lowest == null || y < lowest) lowest = y
+    }
+    if (lowest != null) floorY = lowest
+  }
+
+  /**
+   * Intersect the ray through the screen centre with the floor plane. Using
+   * the infinite plane (not only the detected patch) lets the dot reach
+   * corners where ARCore hasn't mapped the floor yet.
+   */
+  private fun aimAtFloor(camera: Camera): FloatArray? {
+    val fy = floorY ?: return null
+    val pose = camera.displayOrientedPose
+    val o = pose.translation
+    val z = pose.zAxis // the camera looks along -Z
+    val dx = -z[0]
+    val dy = -z[1]
+    val dz = -z[2]
+    if (dy > -0.05f) return null // looking at or above the horizon
+    val t = (fy - o[1]) / dy
+    if (t <= 0f || t > 8f) return null
+    return floatArrayOf(o[0] + dx * t, fy, o[2] + dz * t)
+  }
+
+  private fun displayRotation(): Int = display?.rotation ?: Surface.ROTATION_0
+
+  // ---------- Events ----------
+
+  private fun project(p: FloatArray): Map<String, Any> {
+    val v = floatArrayOf(p[0], p[1], p[2], 1f)
+    val out = FloatArray(4)
+    Matrix.multiplyMV(out, 0, viewProj, 0, v, 0)
+    if (out[3] <= 0f) return mapOf("x" to 0.0, "y" to 0.0, "visible" to false)
+    val nx = out[0] / out[3]
+    val ny = out[1] / out[3]
+    val density = resources.displayMetrics.density
+    val sx = (nx + 1f) / 2f * surfaceWidth / density
+    val sy = (1f - ny) / 2f * surfaceHeight / density
+    return mapOf("x" to sx.toDouble(), "y" to sy.toDouble(), "visible" to true)
+  }
+
+  private fun emitState(camera: Camera, hit: FloatArray?) {
+    camera.getViewMatrix(viewMatrix, 0)
+    camera.getProjectionMatrix(projMatrix, 0, 0.05f, 50f)
+    Matrix.multiplyMM(viewProj, 0, projMatrix, 0, viewMatrix, 0)
+
+    val snapshot = synchronized(lock) { corners.map { it.copyOf() } }
+    val screenCorners = snapshot.map { project(it) }
+    var live = -1.0
+    if (hit != null && snapshot.isNotEmpty()) {
+      val last = snapshot.last()
+      live = Math.hypot((hit[0] - last[0]).toDouble(), (hit[2] - last[2]).toDouble())
+    }
+    val reason = when (camera.trackingFailureReason) {
+      TrackingFailureReason.NONE -> "none"
+      TrackingFailureReason.BAD_STATE -> "bad_state"
+      TrackingFailureReason.INSUFFICIENT_LIGHT -> "insufficient_light"
+      TrackingFailureReason.EXCESSIVE_MOTION -> "excessive_motion"
+      TrackingFailureReason.INSUFFICIENT_FEATURES -> "insufficient_features"
+      TrackingFailureReason.CAMERA_UNAVAILABLE -> "camera_unavailable"
+      else -> "none"
+    }
+    val tracking = when (camera.trackingState) {
+      TrackingState.TRACKING -> "tracking"
+      TrackingState.PAUSED -> "paused"
+      else -> "stopped"
+    }
+    val payload = mapOf(
+      "tracking" to tracking,
+      "reason" to reason,
+      "floorFound" to (floorY != null),
+      "hit" to (hit != null),
+      "cornerCount" to snapshot.size,
+      "corners" to screenCorners,
+      "liveDistance" to live,
+      "error" to (errorReason ?: ""),
+    )
+    post { onFrameState(payload) }
+  }
+
+  private fun emitError() {
+    val payload = mapOf(
+      "tracking" to "stopped",
+      "reason" to "camera_unavailable",
+      "floorFound" to false,
+      "hit" to false,
+      "cornerCount" to 0,
+      "corners" to emptyList<Map<String, Any>>(),
+      "liveDistance" to -1.0,
+      "error" to (errorReason ?: "unsupported"),
+    )
+    post { onFrameState(payload) }
+  }
+
+  companion object {
+    private const val TAG = "RoomCapture"
+    private val live = mutableSetOf<RoomCaptureView>()
+    fun resumeAll() = live.toList().forEach { it.resume() }
+    fun pauseAll() = live.toList().forEach { it.pause() }
+  }
+}

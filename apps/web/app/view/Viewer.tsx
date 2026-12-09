@@ -3,36 +3,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { DesignView } from "@decor/render3d";
-import { area, decodeProject, findEntry, getFinish, makeId, t, wallLengths, type Lang, type Project } from "@decor/scene";
+import { area, arModelUrl, encodeProject, findEntry, getFinish, sceneViewerIntent, t, wallLengths, type Lang, type PinComment, type Project } from "@decor/scene";
+import { loadSource, SourceError, type DesignSource, type Loaded } from "./source";
 import styles from "./viewer.module.css";
-
-interface PinComment {
-  id: string;
-  author: string;
-  text: string;
-  point: { x: number; y: number; z: number };
-  itemId: string | null;
-  createdAt: number;
-}
 
 interface Draft {
   point: { x: number; y: number; z: number };
   itemId: string | null;
 }
 
-/** Short stable hash of the share link, used to keep each design's comments apart. */
-function hashKey(s: string): string {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
-  return (h >>> 0).toString(36);
-}
-
 const CLICK_SLOP = 6;
 
-export function Viewer() {
+/** Without `token`, the design is read from the link's #fragment. */
+export function Viewer({ token }: { token?: string }) {
   const [project, setProject] = useState<Project | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [storageKey, setStorageKey] = useState("");
+  const [store, setStore] = useState<Loaded | null>(null);
+  const [posting, setPosting] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
   const [comments, setComments] = useState<PinComment[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [draftText, setDraftText] = useState("");
@@ -51,30 +39,31 @@ export function Viewer() {
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
-  // ----- Read the design from the URL fragment -----
+  // ----- Load the design: from the link's #fragment, or by share token -----
   useEffect(() => {
+    setIsAndroid(/Android/i.test(navigator.userAgent));
+    setAuthor(localStorage.getItem("decor.author") ?? "");
+    let alive = true;
     const load = () => {
-      const hash = window.location.hash.slice(1);
-      if (!hash) {
-        setError("This link has no design in it. Ask your designer to share it again.");
-        return;
-      }
-      try {
-        const p = decodeProject(hash);
-        const key = `decor.comments.${hashKey(hash)}`;
-        setProject(p);
-        setStorageKey(key);
-        setError(null);
-        setComments(JSON.parse(localStorage.getItem(key) ?? "[]") as PinComment[]);
-        setAuthor(localStorage.getItem("decor.author") ?? "");
-      } catch {
-        setError("This link is damaged or incomplete. Ask your designer to share it again.");
-      }
+      const src: DesignSource = token ? { kind: "cloud", token } : { kind: "link", encoded: window.location.hash.slice(1) };
+      loadSource(src).then(
+        (l) => {
+          if (!alive) return;
+          setStore(l);
+          setProject(l.project);
+          setComments(l.comments);
+          setError(null);
+        },
+        (e) => alive && setError(e instanceof SourceError ? e.message : "Couldn’t load this design. Check your connection and try again."),
+      );
     };
     load();
-    window.addEventListener("hashchange", load);
-    return () => window.removeEventListener("hashchange", load);
-  }, []);
+    if (!token) window.addEventListener("hashchange", load);
+    return () => {
+      alive = false;
+      window.removeEventListener("hashchange", load);
+    };
+  }, [token]);
 
   const focused = comments.find((c) => c.id === focusId);
   const highlightId = focused?.itemId ?? draft?.itemId ?? null;
@@ -201,19 +190,34 @@ export function Viewer() {
     viewRef.current?.zoom(Math.exp(-e.deltaY * 0.0015));
   };
 
-  // ----- Comments (saved in this browser until the backend arrives) -----
-  const saveComments = (list: PinComment[]) => {
-    setComments(list);
-    localStorage.setItem(storageKey, JSON.stringify(list));
+  // ----- Comments -----
+  const post = async () => {
+    if (!draft || !draftText.trim() || !store || posting) return;
+    setPosting(true);
+    try {
+      localStorage.setItem("decor.author", author.trim());
+      const c = await store.addComment({ author: author.trim() || "Client", text: draftText.trim(), point: draft.point, itemId: draft.itemId });
+      setComments((list) => [...list, c]);
+      setDraft(null);
+      setDraftText("");
+      setFocusId(c.id);
+    } catch {
+      alert(lang === "ur" ? "تبصرہ محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔" : "Couldn’t save your comment. Please try again.");
+    } finally {
+      setPosting(false);
+    }
   };
-  const post = () => {
-    if (!draft || !draftText.trim()) return;
-    const c: PinComment = { id: makeId("c"), author: author.trim() || "Client", text: draftText.trim(), point: draft.point, itemId: draft.itemId, createdAt: Date.now() };
-    localStorage.setItem("decor.author", author.trim());
-    saveComments([...comments, c]);
-    setDraft(null);
-    setDraftText("");
-    setFocusId(c.id);
+
+  // Links to the AR preview and carpenter sheet carry the same design reference as this page.
+  const designRef = () => (token ? { token } : { encoded: project ? encodeProject(project) : "" });
+  const openAR = () => {
+    if (!project) return;
+    const model = arModelUrl(window.location.origin, designRef());
+    window.location.href = sceneViewerIntent(model, project.name, window.location.href);
+  };
+  const sheetHref = () => {
+    const r = designRef();
+    return r.token ? `/sheet?t=${encodeURIComponent(r.token)}` : `/sheet#${r.encoded}`;
   };
 
   const itemLabel = (id: string | null) => {
@@ -282,6 +286,8 @@ export function Viewer() {
         <div className={styles.toolbar}>
           <button onClick={() => viewRef.current?.resetCamera()}>⌂ {t("resetView", lang)}</button>
           <button onClick={() => viewRef.current?.topView()}>▦ {lang === "ur" ? "اوپر سے" : "Top view"}</button>
+          {isAndroid ? <button onClick={openAR}>🕶️ {t("arPreview", lang)}</button> : null}
+          <a className={styles.toolbarLink} href={sheetHref()} target="_blank" rel="noopener">📐 {t("carpenterSheet", lang)}</a>
         </div>
         <p className={styles.hint}>
           {lang === "ur" ? "گھمانے کے لیے کھینچیں · زوم کے لیے اسکرول کریں" : "Drag to look around · scroll or pinch to zoom · right-drag to move"}
@@ -321,7 +327,7 @@ export function Viewer() {
               />
             </label>
             <div className={styles.row}>
-              <button className={styles.primary} onClick={post} disabled={!draftText.trim()}>
+              <button className={styles.primary} onClick={post} disabled={!draftText.trim() || posting}>
                 {t("post", lang)}
               </button>
               <button onClick={() => setDraft(null)}>{t("cancel", lang)}</button>
@@ -346,16 +352,29 @@ export function Viewer() {
                     {c.text}
                   </span>
                 </button>
-                <button className={styles.remove} aria-label={`${t("delete", lang)} ${i + 1}`} onClick={() => saveComments(comments.filter((x) => x.id !== c.id))}>
-                  ✕
-                </button>
+                {store?.removeComment ? (
+                  <button
+                    className={styles.remove}
+                    aria-label={`${t("delete", lang)} ${i + 1}`}
+                    onClick={() => {
+                      store.removeComment?.(c.id);
+                      setComments((list) => list.filter((x) => x.id !== c.id));
+                    }}
+                  >
+                    ✕
+                  </button>
+                ) : null}
               </li>
             ))}
           </ol>
           <p className={styles.muted}>
-            {lang === "ur"
-              ? "تبصرے ابھی صرف اسی براؤزر میں محفوظ ہیں۔"
-              : "Comments are saved in this browser for now. Sending them to the designer comes with the next update."}
+            {token
+              ? lang === "ur"
+                ? "آپ کے ڈیزائنر یہ تبصرے ایپ میں دیکھتے ہیں۔"
+                : "Your designer sees these comments in the app."
+              : lang === "ur"
+                ? "یہ تبصرے صرف اسی براؤزر میں محفوظ ہیں۔ انہیں ڈیزائنر تک بھیجنے کے لیے ان سے کلاؤڈ لنک مانگیں۔"
+                : "These comments are saved in this browser only. To send them to your designer, ask them for a cloud share link."}
           </p>
         </section>
 

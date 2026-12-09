@@ -6,7 +6,7 @@
     "packages/*"
   ],
   "scripts": {
-    "test": "npm run test --workspace @decor/scene",
+    "test": "npm run test --workspace @decor/scene --workspace @decor/render3d",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "web": "npm run dev --workspace web",
     "mobile": "npm run start --workspace mobile"

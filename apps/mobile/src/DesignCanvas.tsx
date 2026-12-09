@@ -18,6 +18,15 @@ interface Props {
   onMoveItem(id: string, x: number, z: number, final: boolean): void;
   onDragStart?(id: string): void;
   shadows?: boolean;
+  /** Clients' comments, drawn as numbered pins at their 3D points. */
+  pins?: CanvasPin[];
+}
+
+export interface CanvasPin {
+  id: string;
+  n: number;
+  point: { x: number; y: number; z: number };
+  active?: boolean;
 }
 
 /** Movement under this many dp still counts as a tap. */
@@ -40,7 +49,7 @@ function touchDistance(e: GestureResponderEvent) {
  * empty space orbits, two fingers pinch to zoom and move to pan.
  */
 export const DesignCanvas = forwardRef<DesignCanvasHandle, Props>(function DesignCanvas(
-  { state, onSelect, onMoveItem, onDragStart, shadows = true },
+  { state, onSelect, onMoveItem, onDragStart, shadows = true, pins = [] },
   ref,
 ) {
   const viewRef = useRef<DesignView | null>(null);
@@ -53,11 +62,16 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, Props>(function Desig
   const callbacks = useRef({ onSelect, onMoveItem, onDragStart });
   callbacks.current = { onSelect, onMoveItem, onDragStart };
   const [labels, setLabels] = useState<ScreenLabel[]>([]);
+  const [pinPos, setPinPos] = useState<(CanvasPin & { x: number; y: number; visible: boolean })[]>([]);
+  const pinsRef = useRef(pins);
+  pinsRef.current = pins;
   const frame = useRef<number | null>(null);
 
   const refreshLabels = () => {
     const v = viewRef.current;
-    if (v) setLabels(v.measurementLabels());
+    if (!v) return;
+    setLabels(v.measurementLabels());
+    setPinPos(pinsRef.current.map((p) => ({ ...p, ...v.toScreen(p.point) })));
   };
 
   useImperativeHandle(ref, () => ({
@@ -74,7 +88,8 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, Props>(function Desig
   useEffect(() => {
     viewRef.current?.update(state);
     refreshLabels();
-  }, [state]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, pins]);
 
   useEffect(
     () => () => {
@@ -211,6 +226,13 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, Props>(function Desig
       <View style={styles.fill} {...responder.panHandlers}>
         <GLView style={styles.fill} onContextCreate={onContextCreate} />
       </View>
+      {pinPos.map((p) =>
+        p.visible ? (
+          <View key={p.id} pointerEvents="none" style={[styles.pin, p.active && styles.pinActive, { left: p.x - 14, top: p.y - 34 }]}>
+            <Text style={styles.pinText}>{p.n}</Text>
+          </View>
+        ) : null,
+      )}
       {labels.map((l, i) => (
         <View key={i} pointerEvents="none" style={[styles.label, { left: l.x - 32, top: l.y - 12 }]}>
           <Text style={styles.labelText}>{l.text}</Text>
@@ -231,4 +253,17 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   labelText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+  pin: {
+    position: 'absolute',
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#1f4fa8',
+    borderWidth: 2,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pinActive: { backgroundColor: '#7b4a2d' },
+  pinText: { color: '#fff', fontWeight: '700', fontSize: 13 },
 });

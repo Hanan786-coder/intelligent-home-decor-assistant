@@ -4,28 +4,45 @@ Android app (React Native + Expo) that scans a real room into a measured 3D mode
 
 HCI & Computer Graphics semester project, NUST SEECS.
 
-## What is built (slices 1–2)
+## What is built (slices 1–6)
 
-Status: the shared logic is unit-tested, and the web viewer has been checked in a browser. The phone app typechecks and bundles but **has not been run on a phone yet**.
+Status, honestly:
 
-- **Rooms from typed dimensions** (width × length × height) with a door and a window. ARCore capture comes in slice 3.
+| Part | Checked how |
+| --- | --- |
+| Shared logic (rooms, scan clean-up, clearance, suggestions, links) | Unit tests |
+| AR model (GLB) and carpenter sheet generators | Unit tests; GLB parsed back with three.js; sheet checked in a browser |
+| Web viewer, `/sheet`, `/api/ar` | Run in a browser on this PC |
+| Phone app | Typechecks and bundles. Native Android build not yet confirmed. **Not yet run on a phone** |
+| ARCore scanning | Written, not yet compiled or run. **Needs testing on the S20 FE** |
+| Supabase sharing and comments | Typechecks and builds. **Not run against a real Supabase project yet** |
+| Scene Viewer AR | Link format unit-tested. **Needs a deployed https site and the phone** |
+
+- **Room scanning with ARCore:** walk round the room and tap each corner on the floor. Live coaching (too dark, moving too fast, aim at the floor) with a short vibration when something goes wrong. If the room is close to rectangular it is squared up, then you add doors and windows. Typing the sizes still works.
 - **Tape-measure correction:** type any wall's real length and the room stretches along that wall. Door and window widths stay real.
 - **3D editor on the phone:** orbit, pinch zoom, two-finger pan, top view. Tap a piece to select it, then drag it across the floor; it snaps flush to nearby walls. Rotate, delete, swap wood, fabric, wall paint and floor. Undo and redo.
 - **Predictive help:** live red, amber and green footprint zones with text warnings for overlaps, pieces through walls, blocked doors, pieces in front of windows, and walkways under 90 cm. Measurement lines to the walls. Suggested spots (blue) when adding a piece.
-- **Adaptive help:** styles and finishes you pick most move to the front. Can be turned off or reset on the home screen.
-- **English and Urdu** interface; projects are stored only on the phone.
-- **Share link:** the whole design travels in the link's `#fragment` and is never sent to a server. The web viewer opens it in 3D with no install, and clients pin numbered comments on any piece or wall.
-  - Comments are saved in the client's browser for now. Sending them back to the designer needs the Supabase backend (slice 4).
+- **Adaptive help:** styles and finishes you pick most move to the front, and scan tips get shorter after a couple of scans. Can be turned off or reset on the home screen.
+- **English and Urdu** throughout, including the carpenter sheet.
+- **Sharing (Share tab):**
+  - With Supabase set up: the link is `/s/<token>`, can be turned off from the app, and clients' pinned comments come back to the designer (numbered pins in the 3D view). Deleting a project deletes its shared copy and comments.
+  - Without Supabase: the whole design travels in the link's `#fragment` and comments stay in the client's browser.
+- **Carpenter sheet:** A4 PDF with the room plan (wall lengths, door swing, windows, numbered pieces), a cut list, and front, side and top drawings of every piece, in cm and feet-inches, English and Urdu. Phone: Share tab → Carpenter sheet. Web: link in the viewer.
+- **AR preview:** the furniture is exported as a GLB at true scale and opened in Google Scene Viewer, which places it in the real room.
 
 ## Layout
 
 ```
-packages/scene     Shared logic, no rendering: room model, catalogue, clearance rules,
-                   suggestions, preferences, undo, share-link encoding, en/ur strings. Unit-tested.
+packages/scene     Shared logic, no rendering: room model, scan clean-up, catalogue, clearance
+                   rules, suggestions, preferences, undo, links, en/ur strings. Unit-tested.
 packages/render3d  Three.js scene shared by phone and web: walls with cut-out openings,
-                   procedural furniture, custom GLSL footprint shader, camera, picking.
-apps/mobile        Expo SDK 58 app (expo-gl + Three.js).
-apps/web           Next.js 16 share viewer with pinned comments.
+                   procedural furniture, custom GLSL footprint shader, camera, picking,
+                   GLB writer (AR) and carpenter sheet (HTML + SVG drawings).
+packages/cloud     Supabase calls shared by phone and web.
+apps/mobile        Expo SDK 58 app (expo-gl + Three.js). modules/room-capture is the
+                   ARCore scanner (Kotlin, Expo module).
+apps/web           Next.js 16: share viewer with pinned comments, /sheet, /api/ar.
+supabase           Database tables, row-level security and share functions.
 ```
 
 ## Running it
@@ -40,13 +57,24 @@ npm run web              # viewer on http://localhost:3000
 npm run mobile           # Expo dev server; scan the QR code with Expo Go on the phone
 ```
 
-The editor only uses modules that are built into **Expo Go**, so you can test it on the phone (Samsung Galaxy S20 FE) without Android Studio. The ARCore capture module (slice 3) will need a development build (`npx expo run:android`).
+### On the phone (Samsung Galaxy S20 FE)
 
-To make share links open from the phone, deploy `apps/web` (Vercel's free plan). Then set `EXPO_PUBLIC_WEB_URL=https://<your-site>` in `apps/mobile/.env`.
+Everything except scanning works in **Expo Go**. Scanning uses ARCore, so it needs a development build. Plug the phone in with USB debugging on, then:
 
-## Next slices
+```powershell
+$env:ANDROID_HOME='D:\Android\Sdk'; $env:GRADLE_USER_HOME='D:\gradle'; $env:TEMP='D:\tmp'; $env:TMP='D:\tmp'
+cd apps/mobile
+npx expo run:android
+```
 
-3. ARCore room capture (tap the corners first, depth-based walls later)
-4. Supabase: synced projects, share tokens that can be turned off, comments back to the designer
-5. Carpenter PDF (plan and elevations, Urdu and English)
-6. AR preview by handing off to Google Scene Viewer
+The Android SDK, emulator images and Gradle cache live on D: (`D:\Android`, `D:\gradle`).
+
+### Sharing, comments and AR (optional setup)
+
+1. Deploy `apps/web` (Vercel's free plan works). AR needs this, because Scene Viewer only loads models over https.
+2. Create a free Supabase project. In **SQL editor**, run `supabase/migrations/20261209000000_init.sql`. In **Authentication → Sign In / Providers**, turn on **Anonymous sign-ins**.
+3. Copy `apps/mobile/.env.example` to `apps/mobile/.env` and `apps/web/.env.example` to `apps/web/.env.local`, and fill in the site URL and the Supabase URL and anon key (also add them to the Vercel project's environment variables).
+
+Without step 2 the app still shares, using links that carry the design.
+
+What is stored: room outline, doors and windows, furniture and finishes. Camera images from scanning never leave the phone. When AR preview is used without Supabase, the design is sent to your own site in the model link to build the 3D model.

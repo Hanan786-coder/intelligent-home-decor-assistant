@@ -1,0 +1,245 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { PermissionsAndroid, Platform, StyleSheet, Text, TextInput, Vibration, View } from 'react-native';
+import {
+  coachFor,
+  createProject,
+  isExperiencedScanner,
+  roomFromCorners,
+  t,
+  type Lang,
+  type Preferences,
+  type Project,
+} from '@decor/scene';
+import { RoomCapture, RoomCaptureView, type FrameState, type RoomCaptureViewHandle, type ScreenPoint } from '../modules/room-capture';
+import { Button, Row, colors } from './ui';
+
+interface Props {
+  lang: Lang;
+  prefs: Preferences;
+  onDone(p: Project, squared: boolean): void;
+  onCancel(): void;
+  /** Fall back to typing the room size. */
+  onTypeSizes(): void;
+}
+
+type Phase = 'checking' | 'no-module' | 'unsupported' | 'needs-install' | 'no-permission' | 'scanning' | 'naming';
+
+/**
+ * Room capture: walk to each floor corner, put the aiming dot on it and tap
+ * "Add corner". Tips adapt to what ARCore reports (too dark, too fast…),
+ * with a short vibration when a problem appears.
+ */
+export function CaptureScreen({ lang, prefs, onDone, onCancel, onTypeSizes }: Props) {
+  const [phase, setPhase] = useState<Phase>('checking');
+  const [state, setState] = useState<FrameState | null>(null);
+  const [name, setName] = useState('');
+  const [height, setHeight] = useState('2.9');
+  const [error, setError] = useState<string | null>(null);
+  const view = useRef<RoomCaptureViewHandle>(null);
+  const corners = useRef<{ x: number; z: number }[]>([]);
+  const lastProblem = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!RoomCapture || Platform.OS !== 'android') return setPhase('no-module');
+      let a = await RoomCapture.checkAvailability();
+      for (let i = 0; a === 'checking' && i < 10; i++) {
+        await new Promise((r) => setTimeout(r, 300));
+        a = await RoomCapture.checkAvailability();
+      }
+      if (cancelled) return;
+      if (a === 'unsupported') return setPhase('unsupported');
+      if (a === 'needs_install') return setPhase('needs-install');
+      const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA, {
+        title: t('scanRoom', lang),
+        message: t('cameraWhy', lang),
+        buttonPositive: 'OK',
+      });
+      if (cancelled) return;
+      setPhase(granted === PermissionsAndroid.RESULTS.GRANTED ? 'scanning' : 'no-permission');
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [lang]);
+
+  const coach = state
+    ? coachFor({ tracking: state.tracking, reason: state.reason, floorFound: state.floorFound, hit: state.hit, corners: state.cornerCount })
+    : { key: 'coach_start' as const, problem: false };
+
+  // A short buzz when a new problem appears, so the tip isn't missed.
+  useEffect(() => {
+    const p = coach.problem ? coach.key : null;
+    if (p && p !== lastProblem.current) Vibration.vibrate(60);
+    lastProblem.current = p;
+  }, [coach.key, coach.problem]);
+
+  const addCorner = async () => {
+    const n = (await view.current?.addCorner()) ?? -1;
+    if (n > 0) Vibration.vibrate(25);
+  };
+
+  const finish = async () => {
+    corners.current = (await view.current?.getCorners()) ?? [];
+    if (corners.current.length >= 3) setPhase('naming');
+  };
+
+  const create = () => {
+    const h = parseFloat(height);
+    if (!(h >= 2 && h <= 6)) return setError(t('height', lang));
+    try {
+      const { room, squared } = roomFromCorners(corners.current, h);
+      onDone(createProject(name.trim() || t('newRoom', lang), room), squared);
+    } catch (e) {
+      setError(String(e instanceof Error ? e.message : e));
+    }
+  };
+
+  if (phase !== 'scanning' && phase !== 'naming') {
+    const msg =
+      phase === 'checking'
+        ? '…'
+        : phase === 'no-module'
+          ? t('scanNeedsBuild', lang)
+          : phase === 'unsupported'
+            ? lang === 'ur' ? 'یہ فون اے آر کور کو سپورٹ نہیں کرتا۔' : "This phone doesn't support ARCore."
+            : phase === 'needs-install'
+              ? lang === 'ur' ? 'اسکین کے لیے "گوگل پلے سروسز فار اے آر" درکار ہے۔' : 'Scanning needs "Google Play Services for AR".'
+              : t('cameraWhy', lang);
+    return (
+      <View style={[styles.screen, styles.center]}>
+        <Text style={styles.message}>{msg}</Text>
+        {phase === 'needs-install' ? <Button kind="primary" label="Install" onPress={() => RoomCapture?.requestInstall().then(() => setPhase('checking'))} /> : null}
+        <Row>
+          <Button kind="primary" label={t('typeSizes', lang)} onPress={onTypeSizes} />
+          <Button label={t('cancel', lang)} onPress={onCancel} />
+        </Row>
+      </View>
+    );
+  }
+
+  const short = isExperiencedScanner(prefs) && !coach.problem && coach.key !== 'coach_first_corner';
+  const pts = state?.corners ?? [];
+  const n = state?.cornerCount ?? 0;
+
+  return (
+    <View style={styles.screen}>
+      <RoomCaptureView ref={view} style={StyleSheet.absoluteFill} onFrameState={(e) => setState(e.nativeEvent)} />
+
+      {/* Outline so far, the live edge to the aiming dot, and the dot itself. */}
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        {pts.map((p, i) => (i > 0 ? <Segment key={`s${i}`} a={pts[i - 1]} b={p} color="#ffd23f" /> : null))}
+        {pts.map((p, i) => (p.visible ? <View key={`c${i}`} style={[styles.corner, { left: p.x - 9, top: p.y - 9 }]} /> : null))}
+        <Center>
+          {(center) => (
+            <>
+              {state?.hit && pts.length ? <Segment a={pts[pts.length - 1]} b={{ ...center, visible: true }} color="#ffffff" dashed /> : null}
+              <View style={[styles.reticle, { left: center.x - 14, top: center.y - 14 }, state?.hit ? styles.reticleOn : styles.reticleOff]} />
+              {state && state.liveDistance > 0 ? (
+                <View style={[styles.liveLabel, { left: center.x - 50, top: center.y + 22 }]}>
+                  <Text style={styles.liveText}>{(state.liveDistance * 100).toFixed(0)} cm</Text>
+                </View>
+              ) : null}
+            </>
+          )}
+        </Center>
+      </View>
+
+      {!short ? (
+        <View accessibilityLiveRegion="polite" style={[styles.coach, coach.problem && styles.coachProblem]}>
+          <Text style={styles.coachIcon}>{coach.problem ? '⚠️' : '💡'}</Text>
+          <Text style={styles.coachText}>{t(coach.key, lang)}</Text>
+        </View>
+      ) : null}
+
+      {phase === 'naming' ? (
+        <View style={styles.panel}>
+          <Text style={styles.panelTitle}>
+            {n} {lang === 'ur' ? 'کونے' : 'corners'}
+          </Text>
+          <TextInput accessibilityLabel={t('roomName', lang)} placeholder={t('roomName', lang)} style={styles.input} value={name} onChangeText={setName} />
+          <Text style={styles.muted}>{t('height', lang)}</Text>
+          <TextInput accessibilityLabel={t('height', lang)} keyboardType="decimal-pad" style={styles.input} value={height} onChangeText={setHeight} />
+          {error ? <Text style={{ color: colors.error }}>{error}</Text> : null}
+          <Row>
+            <Button kind="primary" label={t('create', lang)} onPress={create} style={{ flex: 1 }} />
+            <Button label={t('cancel', lang)} onPress={() => setPhase('scanning')} style={{ flex: 1 }} />
+          </Row>
+        </View>
+      ) : (
+        <View style={styles.controls}>
+          <Button icon="✕" label={t('cancel', lang)} onPress={onCancel} />
+          <Button icon="↶" label={t('undo', lang)} onPress={() => view.current?.undoCorner()} disabled={n === 0} />
+          <Button kind="primary" icon="＋" label={t('addCorner', lang)} onPress={addCorner} disabled={!state?.hit} style={{ flex: 1, minHeight: 60 }} />
+          <Button icon="✓" label={t('finish_scan', lang)} onPress={finish} disabled={n < 3} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Gives children the centre of the screen area, where the aiming dot is. */
+function Center({ children }: { children(c: { x: number; y: number }): ReactNode }) {
+  const [c, setC] = useState({ x: 0, y: 0 });
+  return (
+    <View style={StyleSheet.absoluteFill} onLayout={(e) => setC({ x: e.nativeEvent.layout.width / 2, y: e.nativeEvent.layout.height / 2 })}>
+      {c.x > 0 ? children(c) : null}
+    </View>
+  );
+}
+
+/** A straight line between two screen points, drawn as a rotated thin view. */
+function Segment({ a, b, color, dashed }: { a: ScreenPoint; b: ScreenPoint; color: string; dashed?: boolean }) {
+  if (!a.visible || !b.visible) return null;
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const angle = Math.atan2(b.y - a.y, b.x - a.x);
+  return (
+    <View
+      style={{
+        position: 'absolute',
+        left: (a.x + b.x) / 2 - len / 2,
+        top: (a.y + b.y) / 2 - 1.5,
+        width: len,
+        height: 3,
+        backgroundColor: dashed ? 'transparent' : color,
+        borderColor: color,
+        borderTopWidth: dashed ? 3 : 0,
+        borderStyle: dashed ? 'dashed' : 'solid',
+        transform: [{ rotate: `${angle}rad` }],
+      }}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#000' },
+  center: { alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24, backgroundColor: colors.bg },
+  message: { fontSize: 16, color: colors.ink, textAlign: 'center' },
+  coach: {
+    position: 'absolute',
+    top: 16,
+    left: 12,
+    right: 12,
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    borderRadius: 14,
+    padding: 12,
+  },
+  coachProblem: { backgroundColor: '#fff4d6' },
+  coachIcon: { fontSize: 22 },
+  coachText: { flex: 1, fontSize: 16, color: colors.ink, fontWeight: '600' },
+  controls: { position: 'absolute', left: 12, right: 12, bottom: 24, flexDirection: 'row', gap: 8, alignItems: 'center' },
+  reticle: { position: 'absolute', width: 28, height: 28, borderRadius: 14, borderWidth: 3 },
+  reticleOn: { borderColor: '#ffd23f', backgroundColor: 'rgba(255,210,63,0.25)' },
+  reticleOff: { borderColor: 'rgba(255,255,255,0.6)' },
+  corner: { position: 'absolute', width: 18, height: 18, borderRadius: 9, backgroundColor: '#ffd23f', borderWidth: 2, borderColor: '#fff' },
+  liveLabel: { position: 'absolute', width: 100, alignItems: 'center' },
+  liveText: { color: '#fff', fontWeight: '700', fontSize: 15, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 8, borderRadius: 6 },
+  panel: { position: 'absolute', left: 12, right: 12, bottom: 24, backgroundColor: colors.surface, borderRadius: 16, padding: 14, gap: 8 },
+  panelTitle: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  muted: { fontSize: 14, color: colors.muted },
+  input: { minHeight: 48, borderWidth: 1, borderColor: colors.line, borderRadius: 10, paddingHorizontal: 12, fontSize: 16, color: colors.ink },
+});

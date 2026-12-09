@@ -104,6 +104,18 @@ export interface Project {
   floorFinish: string;
   createdAt: number;
   updatedAt: number;
+  /** Set once the project has been shared through the backend. */
+  cloud?: { id: string; shareToken: string; shareEnabled: boolean };
+}
+
+/** A client's comment pinned to a point in the design. */
+export interface PinComment {
+  id: string;
+  author: string;
+  text: string;
+  point: { x: number; y: number; z: number };
+  itemId: string | null;
+  createdAt: number;
 }
 
 export type IssueSeverity = 'error' | 'warning';

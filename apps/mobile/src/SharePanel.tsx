@@ -1,0 +1,151 @@
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import * as IntentLauncher from 'expo-intent-launcher';
+import { arModelUrl, encodeProject, findEntry, isPublicHttps, sceneViewerUrl, shareLink, t, type Lang, type PinComment, type Project } from '@decor/scene';
+import { listComments, pushProject, setShareEnabled } from '@decor/cloud';
+import { carpenterSheetHtml } from '@decor/render3d';
+import { WEB_URL, db } from './cloud';
+import { Button, Row, colors } from './ui';
+
+interface Props {
+  project: Project;
+  lang: Lang;
+  /** Save cloud info (id, share token) onto the project. */
+  onCloud(cloud: Project['cloud']): void;
+  comments: PinComment[];
+  onComments(c: PinComment[]): void;
+  onFocusComment(c: PinComment): void;
+}
+
+/**
+ * Sharing with clients and carpenters: share link (on/off), clients'
+ * pinned comments, the carpenter sheet PDF and the AR preview.
+ */
+export function SharePanel({ project, lang, onCloud, comments, onComments, onFocusComment }: Props) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (label: string, fn: () => Promise<void>) => {
+    setBusy(label);
+    try {
+      await fn();
+    } catch (e) {
+      Alert.alert(label, e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const refresh = () =>
+    run(t('refresh', lang), async () => {
+      if (db && project.cloud) onComments(await listComments(db, project.cloud.id));
+    });
+
+  useEffect(() => {
+    if (db && project.cloud) refresh();
+    // Only when the panel opens or the project is first shared.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.cloud?.id]);
+
+  const share = () =>
+    run(t('share', lang), async () => {
+      let link: string;
+      if (db) {
+        // Upload the latest version; the link stays the same.
+        const cloud = await pushProject(db, project);
+        onCloud(cloud);
+        if (!cloud.shareEnabled) {
+          await setShareEnabled(db, cloud.id, true);
+          onCloud({ ...cloud, shareEnabled: true });
+        }
+        link = shareLink(WEB_URL, { token: cloud.shareToken });
+      } else {
+        link = shareLink(WEB_URL, { encoded: encodeProject(project) });
+      }
+      await Share.share({ message: `${project.name}\n${link}` });
+    });
+
+  const toggleShare = () =>
+    run(t('share', lang), async () => {
+      if (!db || !project.cloud) return;
+      const enabled = !project.cloud.shareEnabled;
+      await setShareEnabled(db, project.cloud.id, enabled);
+      onCloud({ ...project.cloud, shareEnabled: enabled });
+    });
+
+  const sheet = () =>
+    run(t('carpenterSheet', lang), async () => {
+      // Android's WebView shapes Urdu text correctly when printing to PDF.
+      const { uri } = await Print.printToFileAsync({ html: carpenterSheetHtml(project), width: 595, height: 842 });
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: t('carpenterSheet', lang) });
+      }
+    });
+
+  const ar = () =>
+    run(t('arPreview', lang), async () => {
+      if (!isPublicHttps(WEB_URL)) {
+        Alert.alert(t('arPreview', lang), t('arNeedsSite', lang));
+        return;
+      }
+      // The designer's own preview carries the design in the model link, so it
+      // works even when the share link is turned off.
+      const model = arModelUrl(WEB_URL, { encoded: encodeProject(project) });
+      await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+        data: sceneViewerUrl(model, project.name),
+        packageName: 'com.google.ar.core',
+      });
+    });
+
+  const itemName = (id: string | null) => {
+    if (!id) return lang === 'ur' ? 'کمرہ' : 'Room';
+    const it = project.items.find((i) => i.id === id);
+    const e = it ? findEntry(it.catalogId) : undefined;
+    return e ? (lang === 'ur' ? e.nameUr : e.name) : '?';
+  };
+
+  return (
+    <ScrollView style={{ maxHeight: 260 }} contentContainerStyle={{ gap: 10 }}>
+      <Row style={{ flexWrap: 'wrap' }}>
+        <Button kind="primary" icon="🔗" label={t('share', lang)} onPress={share} />
+        {db && project.cloud ? (
+          <Button icon={project.cloud.shareEnabled ? '🔒' : '🔓'} label={t(project.cloud.shareEnabled ? 'shareOff' : 'shareOn', lang)} onPress={toggleShare} />
+        ) : null}
+        <Button icon="📐" label={t('carpenterSheet', lang)} onPress={sheet} />
+        <Button icon="🕶️" label={t('arPreview', lang)} onPress={ar} />
+      </Row>
+      {busy ? (
+        <Row>
+          <ActivityIndicator color={colors.accent} />
+          <Text style={styles.muted}>{busy}…</Text>
+        </Row>
+      ) : null}
+      {!db ? (
+        <Text style={styles.muted}>
+          {lang === 'ur'
+            ? 'سرور سیٹ نہیں: لنک میں ڈیزائن شامل ہے اور تبصرے کلائنٹ کے براؤزر میں رہتے ہیں۔'
+            : 'No backend set up: the link carries the design, and comments stay in the client’s browser.'}
+        </Text>
+      ) : project.cloud ? (
+        <View style={{ gap: 6 }}>
+          <Row>
+            <Text style={styles.h3}>
+              {t('comments', lang)} ({comments.length})
+            </Text>
+            <Button compact icon="⟳" label={t('refresh', lang)} onPress={refresh} />
+          </Row>
+          {comments.length === 0 ? <Text style={styles.muted}>{t('noComments', lang)}</Text> : null}
+          {comments.map((c, i) => (
+            <Button key={c.id} label={`${i + 1}. ${c.author} · ${itemName(c.itemId)}: ${c.text}`} onPress={() => onFocusComment(c)} style={styles.comment} />
+          ))}
+        </View>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  muted: { fontSize: 14, color: colors.muted },
+  h3: { flex: 1, fontSize: 16, fontWeight: '700', color: colors.ink },
+  comment: { justifyContent: 'flex-start' },
+});

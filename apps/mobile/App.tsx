@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaView, StyleSheet } from 'react-native';
-import { demoProject, emptyPreferences, makeId, type Lang, type Preferences, type Project } from '@decor/scene';
+import { Alert, SafeAreaView, StyleSheet } from 'react-native';
+import { demoProject, emptyPreferences, makeId, t, type Lang, type Preferences, type Project } from '@decor/scene';
+import { deleteCloudProject } from '@decor/cloud';
+import { CaptureScreen } from './src/CaptureScreen';
+import { db } from './src/cloud';
 import { EditorScreen } from './src/EditorScreen';
 import { HomeScreen } from './src/HomeScreen';
 import { loadLang, loadPrefs, loadProjects, saveLang, savePrefs, saveProjects } from './src/storage';
@@ -12,6 +15,8 @@ export default function App() {
   const [prefs, setPrefs] = useState<Preferences>(emptyPreferences());
   const [lang, setLang] = useState<Lang>('en');
   const [openId, setOpenId] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [typeSizes, setTypeSizes] = useState(0);
   const loaded = useRef(false);
 
   useEffect(() => {
@@ -46,7 +51,24 @@ export default function App() {
   return (
     <SafeAreaView style={styles.root}>
       <StatusBar style="dark" />
-      {open ? (
+      {scanning ? (
+        <CaptureScreen
+          lang={lang}
+          prefs={prefs}
+          onCancel={() => setScanning(false)}
+          onTypeSizes={() => {
+            setScanning(false);
+            setTypeSizes((n) => n + 1);
+          }}
+          onDone={(p, squared) => {
+            updatePrefs({ ...prefs, scans: (prefs.scans ?? 0) + 1 });
+            upsert(p);
+            setScanning(false);
+            setOpenId(p.id);
+            Alert.alert(p.name, `${squared ? t('squaredNote', lang) + '\n' : ''}${t('checkWithTape', lang)}`);
+          }}
+        />
+      ) : open ? (
         <EditorScreen
           key={open.id}
           initial={open}
@@ -62,13 +84,28 @@ export default function App() {
           projects={projects}
           lang={lang}
           prefs={prefs}
-          onOpen={(p) => setOpenId(p.id)}
+          onOpen={(p) => {
+            setTypeSizes(0);
+            setOpenId(p.id);
+          }}
           onCreate={(p) => {
+            setTypeSizes(0);
             upsert(p);
             setOpenId(p.id);
           }}
-          onDelete={(id) => setProjects((list) => list.filter((p) => p.id !== id))}
+          onScan={() => {
+            setTypeSizes(0);
+            setScanning(true);
+          }}
+          openNewForm={typeSizes}
+          onDelete={(id) => {
+            // Deleting a project also deletes its shared copy and comments.
+            const cloud = projects.find((p) => p.id === id)?.cloud;
+            if (db && cloud) deleteCloudProject(db, cloud.id).catch(() => {});
+            setProjects((list) => list.filter((p) => p.id !== id));
+          }}
           onDemo={() => {
+            setTypeSizes(0);
             const p = { ...demoProject(), id: makeId('p') };
             upsert(p);
             setOpenId(p.id);
