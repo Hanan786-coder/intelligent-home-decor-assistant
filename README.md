@@ -136,7 +136,7 @@ Go through these and note anything that fails, looks wrong or is confusing (a sc
 4. Close the app completely and reopen it: the room should still be there.
 
 **Sharing, carpenter sheet and AR** (Share tab)
-1. **Share**: send the link to yourself and open it on another device. The 3D room should load. Click it to pin a comment. (Comments only reach the designer once Supabase is set up; see above.)
+1. **Share** (only works on other devices once the website is deployed and `EXPO_PUBLIC_WEB_URL` was set when the app was built; otherwise the link points to `localhost`): send the link to yourself and open it on another device. The 3D room should load. Click it to pin a comment. (Comments only reach the designer once Supabase is set up; see above.)
 2. **Carpenter sheet**: a PDF should open with the room plan and drawings, in English and Urdu. Check the Urdu text reads correctly and the sizes match the room.
 3. **AR preview**: only works once the website is deployed on https. It should open Google's AR viewer and place the furniture at real size.
 
