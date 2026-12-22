@@ -54,11 +54,12 @@ interface Props {
   prefs: Preferences;
   onPrefs(p: Preferences): void;
   onChange(p: Project): void;
+  onLinkChange(cloud: Project['cloud']): void;
   onBack(): void;
   onToggleLang(): void;
 }
 
-export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, onToggleLang }: Props) {
+export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onLinkChange, onBack, onToggleLang }: Props) {
   const [history, setHistory] = useState<History<Project>>(() => createHistory(initial));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>('furniture');
@@ -185,7 +186,8 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
   const setCloud = (next: Project['cloud']) => {
     cloudRef.current = next;
     setCloudState(next);
-    save(history.present);
+    // An upload may finish after another edit. Merge only its link into the latest saved project.
+    onLinkChange(next);
   };
 
   const stepHistory = (fn: typeof undo) => {

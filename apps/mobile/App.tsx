@@ -76,6 +76,7 @@ export default function App() {
           prefs={prefs}
           onPrefs={updatePrefs}
           onChange={upsert}
+          onLinkChange={(cloud) => setProjects(list => list.map(p => p.id === open.id ? { ...p, cloud } : p))}
           onBack={() => setOpenId(null)}
           onToggleLang={toggleLang}
         />

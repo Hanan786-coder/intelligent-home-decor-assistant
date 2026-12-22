@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Share, StyleSheet, Text, View } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as IntentLauncher from 'expo-intent-launcher';
@@ -108,9 +108,9 @@ export function SharePanel({ project, lang, onCloud, comments, onComments, onFoc
   return (
     <View style={{ gap: 10 }}>
       <Row style={{ flexWrap: 'wrap' }}>
-        <Button kind="primary" icon="🔗" label={t('share', lang)} onPress={share} />
+        <Button disabled={!!busy} kind="primary" icon="🔗" label={t('share', lang)} onPress={share} />
         {db && project.cloud ? (
-          <Button icon={project.cloud.shareEnabled ? '🔒' : '🔓'} label={t(project.cloud.shareEnabled ? 'shareOff' : 'shareOn', lang)} onPress={toggleShare} />
+          <Button disabled={!!busy} icon={project.cloud.shareEnabled ? '🔒' : '🔓'} label={t(project.cloud.shareEnabled ? 'shareOff' : 'shareOn', lang)} onPress={toggleShare} />
         ) : null}
         <Button icon="📐" label={t('carpenterSheet', lang)} onPress={sheet} />
         <Button icon="🕶️" label={t('arPreview', lang)} onPress={ar} />
