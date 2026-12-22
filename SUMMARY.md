@@ -84,7 +84,7 @@ Checks that pass today: 29 unit tests and the typecheck of all five packages. Th
 
 | Promise | Today | What to do |
 | --- | --- | --- |
-| Small on-phone model marks wall, floor, door, window | Not started. Tips come from ARCore's tracking state, not from recognising the room | Add a ready-made segmentation model (TFLite or ONNX). **The largest missing piece; decide early** |
+| Small on-phone model marks wall, floor, door, window | Browser photo segmentation implemented with SegFormer ONNX | Test on phone. Live camera coaching still uses ARCore |
 | Doors and windows found by scanning | Added by hand | Use the model above, or tap the door's edges while scanning |
 | About 100 furniture models in local styles | 14 simple models | Add free GLB models plus Blender pieces. 40 good ones would beat 100 weak ones |
 | Urdu with right-to-left layout | Text is translated and the website sidebar is right-to-left; the app layout is not. A few labels are still English only | Mirror the app layout; have a native reader check the Urdu |
@@ -148,4 +148,4 @@ These are ideas to test, not proven facts. The detail is in our Product & Techni
 2. Deploy the website and create the Supabase project, then build the APK again with those addresses in it.
 3. Scan one room and compare every wall with a tape.
 4. Book the first three interviews.
-5. Decide as a team whether to keep the segmentation model in scope.
+5. Validate the photo segmentation overlay on representative rooms.

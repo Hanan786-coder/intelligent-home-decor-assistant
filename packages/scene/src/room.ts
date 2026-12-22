@@ -1,4 +1,4 @@
-import { add, centroid, dot, ensureOrientation, getWall, scale, sub, v } from './geometry';
+import { add, centroid, dist, segmentDistance, signedArea, dot, ensureOrientation, getWall, scale, sub, v } from './geometry';
 import type { Opening, PlacedItem, Room, Vec2 } from './types';
 
 export function makeId(prefix = ''): string {
@@ -73,6 +73,46 @@ export function rescaleWall(
       return { ...it, x: p.x, z: p.z };
     }),
   };
+}
+
+/**
+ * Move one endpoint to the intersection of two circles: the requested
+ * length from the fixed end, and the original length from the next corner.
+ * Try either endpoint and keep the smallest valid displacement.
+ */
+export function editOneWall(room: Room, index: number, metres: number): Room | null {
+  const poly = room.polygon;
+  const n = poly.length;
+  if (!Number.isFinite(metres) || metres <= 0 || !poly[index] || n < 3) return null;
+  if (room.openings.some(o => o.wallIndex === index && o.offset + o.width > metres + 1e-7)) return null;
+  let best: Room | null = null;
+  let movement = Infinity;
+  for (const step of [1, -1]) {
+    const fixed = step === 1 ? index : (index + 1) % n;
+    const moving = (fixed + step + n) % n;
+    const a = poly[fixed], c = poly[(moving + step + n) % n];
+    const radius = dist(poly[moving], c);
+    const d = dist(c, a);
+    if (d < 1e-6 || d >= radius + metres || d <= Math.abs(radius - metres)) continue;
+    const u = scale(sub(c, a), 1 / d);
+    const along = (metres ** 2 - radius ** 2 + d ** 2) / (2 * d);
+    const normal = v(-u.z, u.x);
+    const side = Math.sign(dot(sub(poly[moving], a), normal));
+    const height = Math.sqrt(Math.max(0, metres ** 2 - along ** 2));
+    if (!side || height < .01) continue;
+    const point = add(add(a, scale(u, along)), scale(normal, side * height));
+    const polygon = poly.map((p, i) => i === moving ? point : p);
+    if (signedArea(polygon) * signedArea(poly) <= 0) continue;
+    const crosses = polygon.some((p, i) => polygon.some((q, j) =>
+      j > i + 1 && !(i === 0 && j === n - 1) &&
+      segmentDistance(p, polygon[(i + 1) % n], q, polygon[(j + 1) % n]) < .001));
+    const delta = dist(point, poly[moving]);
+    if (!crosses && delta < movement) {
+      best = { ...room, polygon };
+      movement = delta;
+    }
+  }
+  return best;
 }
 
 /** Change the ceiling height (from a tape measurement). */

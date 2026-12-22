@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node prepare-ml.mjs",
+    "prebuild": "node prepare-ml.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -10,14 +12,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@decor/cloud": "*",
     "@decor/render3d": "*",
     "@decor/scene": "*",
     "@supabase/supabase-js": "^2.120.0",
     "next": "16.5.1",
+    "onnxruntime-web": "1.22.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "three": "^0.187.0",
-    "@decor/cloud": "*"
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/node": "^20",

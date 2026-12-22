@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
       "Content-Type": "model/gltf-binary",
       "Content-Disposition": 'inline; filename="design.glb"',
       // Scene Viewer fetches the model itself; designs change, so don't cache for long.
-      "Cache-Control": "private, max-age=60",
+      "Cache-Control": "private, no-store",
       "Access-Control-Allow-Origin": "*",
     },
   });

@@ -16,6 +16,7 @@ export interface FrameState {
   tracking: 'tracking' | 'paused' | 'stopped';
   reason: 'none' | 'bad_state' | 'insufficient_light' | 'excessive_motion' | 'insufficient_features' | 'camera_unavailable';
   floorFound: boolean;
+  guidance?: 'angle' | 'range' | 'map' | 'steady' | 'edge' | 'level' | '';
   hit: boolean;
   cornerCount: number;
   /** Tapped corners projected to the screen, in dp. */
@@ -35,6 +36,7 @@ export interface RoomCaptureViewHandle {
 }
 
 export interface RoomCaptureViewProps extends ViewProps {
+  ceiling?: boolean;
   onFrameState?: (e: { nativeEvent: FrameState }) => void;
 }
 

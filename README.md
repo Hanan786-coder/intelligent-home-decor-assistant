@@ -25,7 +25,7 @@ On a fresh install without environment variables, choose **Sharing settings** an
 | Scene Viewer AR | Production HTTPS endpoint returned a GLB for a shared room. Physical placement needs a phone |
 
 - **Room scanning with ARCore:** walk round the room and tap each corner on the floor. Live coaching (too dark, moving too fast, aim at the floor) with a short vibration when something goes wrong. If the room is close to rectangular it is squared up, then you add doors and windows. Typing the sizes still works.
-- **Tape-measure correction:** type any wall's real length and the room stretches along that wall. Door and window widths stay real.
+- **Tape-measure correction:** enter one length to move a corner while preserving all other lengths. This can change angles. Enable **Resize linked walls** for rectangles and confirm the changes. Door and window widths stay real.
 - **3D editor on the phone:** orbit, pinch zoom, two-finger pan, top view. Tap a piece to select it, then drag it across the floor; it snaps flush to nearby walls. Rotate, delete, swap wood, fabric, wall paint and floor. Undo and redo.
 - **Predictive help:** live red, amber and green footprint zones with text warnings for overlaps, pieces through walls, blocked doors, pieces in front of windows, and walkways under 90 cm. Measurement lines to the walls. Suggested spots (blue) when adding a piece.
 - **Adaptive help:** styles and finishes you pick most move to the front, and scan tips get shorter after a couple of scans. Can be turned off or reset on the home screen.
@@ -78,12 +78,22 @@ The Android SDK, emulator images and Gradle cache live on D: (`D:\Android`, `D:\
 ### Sharing, comments and AR (optional setup)
 
 1. Deploy `apps/web` (Vercel's free plan works). AR needs this, because Scene Viewer only loads models over https.
-2. For a separate installation, create a free Supabase project. In **SQL editor**, run both files in `supabase/migrations` in filename order. Do not repeat them on the existing production database. In **Authentication → Sign In / Providers**, turn on **Anonymous sign-ins**.
+2. For a separate installation, create a free Supabase project. In **SQL editor**, run all files in `supabase/migrations` in filename order. Do not repeat them on the existing production database. In **Authentication → Sign In / Providers**, turn on **Anonymous sign-ins**.
 3. Copy `apps/mobile/.env.example` to `apps/mobile/.env` and `apps/web/.env.example` to `apps/web/.env.local`, and fill in the site URL and the Supabase URL and anon key (also add them to the Vercel project's environment variables).
 
 Without step 2 the app still shares, using links that carry the design.
 
 What is stored: room outline, doors and windows, furniture and finishes. Camera images from scanning never leave the phone. When AR preview is used without Supabase, the design is sent to your own site in the model link to build the 3D model.
+
+## Photo tools and verification
+
+Open `/photo` on the updated viewer, or use **Segment photo or generate 3D** on the phone. Pair the phone with your deployment. Rebuild the Android app after installing dependencies because the safe-area and scanner changes include native code.
+
+- **Segment photo** runs [SegFormer B0 ADE20K](https://huggingface.co/Xenova/segformer-b0-finetuned-ade-512-512) in the browser with ONNX Runtime Web. The first use downloads weights. The photo stays local. The overlay shows selected classes and their share of image pixels. It does not determine dimensions or replace ARCore. Check model terms before commercial use.
+- **Generate textured GLB** submits a single furniture photo through the server to [Meshy](https://docs.meshy.ai/en/api/image-to-3d) after confirmation. Set server-only `MESHY_API_KEY` and a random private `MODEL_ACCESS_CODE` of at least 20 characters. Only give the code to trusted operators who may spend credits. Save the resulting file before its URL expires. Geometry and scale are inferred. This is a separate model download, independent of the editor's catalogue matching.
+- **Cloud** requires all migrations. Revoking rotates the token. Active clients poll every five seconds. Existing downloaded copies and local fragment links cannot be recalled. Verify with two browsers and the phone, including commenting, revocation and re-sharing. Run `supabase/tests/revoke.sql` in an isolated database with a test user.
+- **Checks** include `npm test`, `npm run typecheck`, `npm run build --workspace web`, and `node apps/web/test/model.test.mjs` on Node 24+ (simulated provider). Test TalkBack, large fonts, Urdu, gesture and three-button navigation, and preference reset on a real phone.
+- **Scan validation** requires a rebuilt APK. Place two marks 30.48 cm apart on the same textured floor. Move slowly to map it, then hold still at each mark. Record five independent measurements and repeat at 1 m and 3 m. Choose floor or ceiling at the start of a scan. Ceiling mode assumes a flat ceiling with matching floor outline. Enter the height separately and add openings manually. The yellow centre means at least five of the last six samples agree, including the newest one. The scanner labels estimated points up to 35 cm past a tracked boundary. If the dot stays inactive, move closer and map more floor. Verify dimensions with a tape before fabrication.
 
 ## Testing on a phone (for teammates)
 
@@ -95,7 +105,7 @@ Someone with the project set up builds the APK once and sends it to you:
 
 ```powershell
 cd apps/mobile
-npx expo prebuild --platform android   # only if apps/mobile/android doesn't exist yet
+npx expo prebuild --platform android
 cd android
 .\gradlew assembleRelease
 ```

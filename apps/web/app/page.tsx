@@ -32,6 +32,7 @@ export default async function Home() {
           Open the demo design
         </Link>
       </p>
+    <Link href="/photo">Segment a room photo or generate a 3D furniture model →</Link>
     </main>
   );
 }
