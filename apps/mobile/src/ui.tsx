@@ -27,6 +27,8 @@ export const CATEGORY_ICON: Record<Category, string> = {
   table: '☕',
   dining: '🍽️',
   diwan: '🛋️',
+  vanity: '🪞',
+  lamp: '💡',
   'tv-unit': '📺',
   rug: '🟫',
   'side-table': '🪴',

@@ -40,6 +40,8 @@ export type Category =
   | 'sofa'
   | 'chair'
   | 'bed'
+  | 'vanity'
+  | 'lamp'
   | 'wardrobe'
   | 'table'
   | 'dining'

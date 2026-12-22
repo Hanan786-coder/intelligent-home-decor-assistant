@@ -54,6 +54,10 @@ export const CATALOG: CatalogEntry[] = [
   { id: 'tv-unit', name: 'TV unit', nameUr: 'ٹی وی یونٹ', category: 'tv-unit', style: 'modern', width: 1.8, depth: 0.45, height: 0.55, finishes: WOODS, defaultFinish: 'walnut' },
   { id: 'coffee-table', name: 'Centre table', nameUr: 'سینٹر ٹیبل', category: 'table', style: 'modern', width: 1.1, depth: 0.6, height: 0.42, finishes: WOODS, defaultFinish: 'walnut' },
   { id: 'side-table', name: 'Side table', nameUr: 'سائیڈ ٹیبل', category: 'side-table', style: 'minimal', width: 0.5, depth: 0.45, height: 0.55, finishes: WOODS, defaultFinish: 'teak' },
+  { id: 'vanity-round', name: 'Round mirror dressing table', nameUr: 'گول آئینے والی ڈریسنگ ٹیبل', category: 'vanity', style: 'minimal', width: 0.9, depth: 0.45, height: 1.5, finishes: WOODS, defaultFinish: 'light-oak' },
+  { id: 'vanity-wide', name: 'Double pedestal dressing table', nameUr: 'درازوں والی ڈریسنگ ٹیبل', category: 'vanity', style: 'modern', width: 1.5, depth: 0.55, height: 1.65, finishes: WOODS, defaultFinish: 'walnut' },
+  { id: 'lamp-drum', name: 'Drum floor lamp', nameUr: 'گول فلور لیمپ', category: 'lamp', style: 'modern', width: 0.44, depth: 0.44, height: 1.65, finishes: WOODS, defaultFinish: 'teak' },
+  { id: 'lamp-tower', name: 'Tower floor lamp', nameUr: 'ٹاور فلور لیمپ', category: 'lamp', style: 'minimal', width: 0.3, depth: 0.3, height: 1.25, finishes: WOODS, defaultFinish: 'walnut' },
   { id: 'rug', name: 'Rug', nameUr: 'قالین', category: 'rug', style: 'traditional', width: 2.4, depth: 1.7, height: 0.01, finishes: FABRICS, defaultFinish: 'velvet-maroon', flat: true },
 ];
 

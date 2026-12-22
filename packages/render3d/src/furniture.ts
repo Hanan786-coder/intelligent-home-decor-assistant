@@ -177,11 +177,58 @@ function rug(g: THREE.Group, e: CatalogEntry, fabric: Mat) {
   inner.castShadow = false;
 }
 
+const mirror = new THREE.MeshStandardMaterial({ color: 0xc5dbe3, roughness: 0.15 });
+const shade = new THREE.MeshStandardMaterial({ color: 0xffedc9, emissive: 0x654522 });
+
+function vanity(g: THREE.Group, e: CatalogEntry, wood: Mat) {
+  const { width: w, depth: d, height: h } = e;
+  const back = -d / 2 + 0.03;
+  if (e.id === 'vanity-round') {
+    sideTable(g, { ...e, height: 0.76 }, wood);
+    const radius = (h - 0.76) / 2;
+    cyl(g, wood, radius, 0.05, 0, h - radius, back).rotation.x = Math.PI / 2;
+    cyl(g, mirror, radius - 0.035, 0.01, 0, h - radius, back + 0.03).rotation.x = Math.PI / 2;
+    return;
+  }
+  box(g, wood, w, 0.05, d, 0, 0.71, 0);
+  for (const x of [-w / 2 + 0.21, w / 2 - 0.21]) {
+    box(g, wood, 0.38, 0.71, d - 0.08, x, 0, 0);
+    for (const y of [0.02, 0.25, 0.48]) {
+      box(g, wood, 0.37, 0.215, 0.02, x, y, d / 2 - 0.03);
+      box(g, fixedMaterial('metal'), 0.12, 0.018, 0.02, x, y + 0.1, d / 2 - 0.01);
+    }
+  }
+  box(g, wood, w - 0.1, h - 0.76, 0.05, 0, 0.76, back);
+  box(g, mirror, w - 0.18, h - 0.84, 0.01, 0, 0.8, back + 0.03);
+}
+
+function lamp(g: THREE.Group, e: CatalogEntry, wood: Mat) {
+  const { width: w, height: h } = e;
+  if (e.id === 'lamp-drum') {
+    cyl(g, wood, 0.18, 0.05, 0, 0.025, 0);
+    cyl(g, wood, 0.025, h - 0.35, 0, (h - 0.25) / 2, 0);
+    cyl(g, shade, w / 2, 0.3, 0, h - 0.15, 0);
+    return;
+  }
+  box(g, shade, w - 0.04, h - 0.12, w - 0.04, 0, 0.08, 0);
+  for (const y of [0, h - 0.04]) box(g, wood, w, 0.04, w, 0, y, 0);
+  const edge = w / 2 - 0.015;
+  for (const x of [-edge, edge]) {
+    for (const z of [-edge, edge]) box(g, wood, 0.03, h, 0.03, x, 0, z);
+  }
+}
+
 export function buildFurniture(entry: CatalogEntry, finishId: string, fabricId?: string): THREE.Group {
   const g = new THREE.Group();
   const wood = finishMaterial(finishId);
   const fabric = finishMaterial(fabricId ?? entry.defaultFabric ?? finishId);
   switch (entry.category) {
+    case 'lamp':
+      lamp(g, entry, wood);
+      break;
+    case 'vanity':
+      vanity(g, entry, wood);
+      break;
     case 'sofa':
       sofa(g, entry, wood, fabric, entry.width > 1.8 ? 3 : 2);
       break;
