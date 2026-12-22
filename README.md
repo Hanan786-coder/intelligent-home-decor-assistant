@@ -10,7 +10,7 @@ The [production viewer](https://decor-assistant-nust.vercel.app) uses the Decor 
 
 On Android, open a room and choose **Share** to upload the current design. Share again to publish later edits at the same address. Use **Refresh** to fetch new pins. Turn sharing off to revoke access. Existing copies or screenshots cannot be revoked. Anonymous ownership belongs to the installation, so keep its app data if you need to manage links.
 
-On a fresh install without environment variables, choose **Sharing settings** and **Connect viewer** with the production URL. Only connect to a trusted viewer. The app reads its public settings from `/api/config`. In offline link mode the design travels in the fragment, pins remain local to the browser and the link cannot be revoked.
+On a fresh install, **Share** connects to the production viewer automatically. Use **Sharing settings** to change the viewer. Only connect to a trusted viewer. The app reads its public settings from `/api/config`. In offline link mode the design travels in the fragment, pins remain local to the browser and the link cannot be revoked.
 
 ## Implementation status
 
@@ -81,7 +81,7 @@ The Android SDK, emulator images and Gradle cache live on D: (`D:\Android`, `D:\
 2. For a separate installation, create a free Supabase project. In **SQL editor**, run all files in `supabase/migrations` in filename order. Do not repeat them on the existing production database. In **Authentication → Sign In / Providers**, turn on **Anonymous sign-ins**.
 3. Copy `apps/mobile/.env.example` to `apps/mobile/.env` and `apps/web/.env.example` to `apps/web/.env.local`, and fill in the site URL and the Supabase URL and anon key (also add them to the Vercel project's environment variables).
 
-Without step 2 the app still shares, using links that carry the design.
+For a viewer without a backend, use **Share offline copy**. Comments on these links stay in the browser.
 
 What is stored: room outline, doors and windows, furniture and finishes. Camera images from scanning never leave the phone. When AR preview is used without Supabase, the design is sent to your own site in the model link to build the 3D model.
 
@@ -100,6 +100,12 @@ Open `/photo` on the updated viewer, or use **Segment photo or generate 3D** on 
 You need an Android phone that supports ARCore (the Samsung Galaxy S20 FE does). Pick **one** way to get the app on it.
 
 ### Option A: install an APK (easiest, no computer needed)
+
+Once the workflow is on the default branch, open **Actions → Build and release Android APK → Run workflow**, select `main` and run it. Each successful run publishes `home-decor-assistant.apk` under [Releases](https://github.com/MuazzamShafiq/intelligent-home-decor-assistant/releases). Pushes alone do not trigger a build.
+
+Download the APK from the release assets. It includes the app bundle and uses Expo’s test signing key. Use **Share** to create a cloud link with synced comments.
+
+#### Local build alternative
 
 Someone with the project set up builds the APK once and sends it to you:
 

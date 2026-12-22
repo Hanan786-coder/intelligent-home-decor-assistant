@@ -1,0 +1,67 @@
+name: Build and release Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci
+      - name: Generate the native Android project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install
+      - name: Build and verify the standalone APK
+        working-directory: apps/mobile/android
+        env:
+          NODE_ENV: production
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=2
+          apk=app/build/outputs/apk/release/app-release.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify "$apk"
+          unzip -tqq "$apk" assets/index.android.bundle
+          cp "$apk" "$GITHUB_WORKSPACE/home-decor-assistant.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: home-decor-assistant.apk
+          if-no-files-found: error
+          overwrite: true
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: android-apk
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="android-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" home-decor-assistant.apk \
+            --target "$GITHUB_SHA" \
+            --title "Android APK #${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
+            --notes "Standalone test APK signed with the Expo debug key. Use Share to create a room link with synced comments."
+          echo "[Download APK](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/$tag/home-decor-assistant.apk)" >> "$GITHUB_STEP_SUMMARY"

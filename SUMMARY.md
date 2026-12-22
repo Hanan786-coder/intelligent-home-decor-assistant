@@ -2,6 +2,14 @@
 
 Intelligent Home Décor Assistant · HCI & Computer Graphics, NUST SEECS
 Abdul Hanan, Muhammad Muazzam Shafiq, Muhammad Ahmad
+## Mobile comment sync
+
+Uncommitted on main alongside the separate APK workflow. SharePanel and cloud.ts now connect fresh installs to the viewer on Share. Offline copies remain separate. EditorScreen refreshes on resume. Mobile typecheck passed. With native controls and storage simulated, Share created a live /s/ link and Refresh rendered the pin posted in the web browser. Test room removed. Next verify on Android with a rebuilt APK. Original link type unknown. Old /view# comments remain browser-local.
+
+## Android releases
+
+Uncommitted on main. The manual workflow in `.github/workflows/android-apk.yml` builds a standalone test-signed APK, checks the signature and bundled JavaScript, then publishes a numbered GitHub Release. See README Option A. Actionlint 1.7.12, clean offline npm ci and Expo Android prebuild passed on D:. After approval, push to main and run **Build and release Android APK** to verify Gradle, the release upload and installation on a phone.
+
 ## Deployment update, 22 December 2026
 
 The [web viewer](https://decor-assistant-nust.vercel.app) is live and linked to Supabase. A disposable room verified anonymous ownership, browser RPCs, comment sync, server-side GLB generation and link revocation. The local Android and web environment files contain public client configuration and are ignored by Git.
