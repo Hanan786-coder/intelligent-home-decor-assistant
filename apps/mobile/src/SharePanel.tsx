@@ -17,7 +17,7 @@ import {
 } from '@decor/scene';
 import { listComments, pushProject, setShareEnabled } from '@decor/cloud';
 import { carpenterSheetHtml } from '@decor/render3d';
-import { WEB_URL, db } from './cloud';
+import { WEB_URL, db, sharingClient } from './cloud';
 import { Button, Row, colors } from './ui';
 
 interface Props {
@@ -61,21 +61,23 @@ export function SharePanel({ project, lang, onCloud, comments, onComments, onFoc
   const share = () =>
     run(t('share', lang), async () => {
       if (!isPublicHttps(WEB_URL)) throw Error(t('arNeedsSite', lang));
-      let link: string;
-      if (db) {
-        // Upload the latest version; the link stays the same.
-        let cloud = await pushProject(db, project);
+      const client = await sharingClient();
+      let cloud = await pushProject(client, project);
+      onCloud(cloud);
+      if (!cloud.shareEnabled) {
+        const shareToken = await setShareEnabled(client, cloud.id, true);
+        cloud = { ...cloud, shareToken, shareEnabled: true };
         onCloud(cloud);
-        if (!cloud.shareEnabled) {
-          const shareToken = await setShareEnabled(db, cloud.id, true);
-          cloud = { ...cloud, shareToken, shareEnabled: true };
-          onCloud(cloud);
-        }
-        link = shareLink(WEB_URL, { token: cloud.shareToken });
-      } else {
-        link = shareLink(WEB_URL, { encoded: encodeProject(project) });
       }
+      const link = shareLink(WEB_URL, { token: cloud.shareToken });
       await Share.share({ message: `${project.name}\n${link}` });
+    });
+
+  const shareCopy = () =>
+    run(t('share', lang), async () => {
+      if (!isPublicHttps(WEB_URL)) throw Error(t('arNeedsSite', lang));
+      const link = shareLink(WEB_URL, { encoded: encodeProject(project) });
+      await Share.share({ message: project.name + '\n' + link });
     });
 
   const toggleShare = () =>
@@ -121,6 +123,9 @@ export function SharePanel({ project, lang, onCloud, comments, onComments, onFoc
     <View style={{ gap: 10 }}>
       <View style={{ gap: 8 }}>
         <Button kind="primary" icon="share" disabled={!!busy} label={t('share', lang)} onPress={share} />
+        {!db && (
+          <Button disabled={!!busy} label={lang === 'ur' ? 'آف لائن نقل (تبصرے موصول نہیں ہوں گے)' : 'Share offline copy (no comment sync)'} onPress={shareCopy} />
+        )}
         {db && project.cloud ? (
           <Button
             icon="lock"
@@ -141,8 +146,8 @@ export function SharePanel({ project, lang, onCloud, comments, onComments, onFoc
       {!db ? (
         <Text style={styles.muted}>
           {lang === 'ur'
-            ? 'سرور سیٹ نہیں: لنک میں ڈیزائن شامل ہے اور تبصرے کلائنٹ کے براؤزر میں رہتے ہیں۔'
-            : 'The link includes a copy of this design. Comments stay in the viewer’s browser.'}
+            ? 'تبصرے حاصل کرنے کے لیے شیئر کریں۔ ڈیزائن ویور پر اپ لوڈ ہو گا۔'
+            : 'Share uploads this design to the viewer so you can receive comments.'}
         </Text>
       ) : project.cloud ? (
         <View style={{ gap: 6 }}>

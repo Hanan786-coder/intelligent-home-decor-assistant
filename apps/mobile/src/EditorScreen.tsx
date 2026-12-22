@@ -279,9 +279,13 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onLinkCh
       }
     };
     void refresh();
+    const resume = AppState.addEventListener('change', state => {
+      if (state === 'active') void refresh();
+    });
     const timer = setInterval(refresh, 5000);
     return () => {
       alive = false;
+      resume.remove();
       clearInterval(timer);
     };
   }, [cloud?.id]);

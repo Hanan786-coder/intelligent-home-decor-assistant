@@ -4,10 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Db } from '@decor/cloud';
 
 /**
- * Supabase client for the designer's phone, or null when the backend isn't
- * configured. Without it the app still works: share links carry the design
- * in the link itself and comments stay in the client's browser.
- *
+ * Share connects through the viewer when the APK has no embedded configuration.
  * Set in apps/mobile/.env (see .env.example):
  *   EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY
  */
@@ -49,4 +46,11 @@ export async function pairViewer(input: string, linked: boolean) {
   const viewer = { site, cloud: data.cloud };
   applyViewer(viewer);
   await AsyncStorage.setItem(storageKey, JSON.stringify(viewer));
+}
+
+/** Fresh APKs have no .env. Resolve the public client on demand, before uploading. */
+export async function sharingClient(): Promise<Db> {
+  if (!db) await pairViewer(WEB_URL, false);
+  if (!db) throw Error('This viewer does not support shared comments.');
+  return db;
 }
