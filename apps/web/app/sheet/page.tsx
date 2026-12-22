@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Notice } from "../Interface";
 import { SheetView } from "./SheetView";
 
 export const metadata: Metadata = {
@@ -10,7 +11,7 @@ export const metadata: Metadata = {
 /** Printable carpenter sheet: /sheet#<encoded design> or /sheet?t=<share token>. */
 export default function SheetPage() {
   return (
-    <Suspense fallback={<main style={{ padding: 24 }}>Loading…</main>}>
+    <Suspense fallback={<Notice/>}>
       <SheetView />
     </Suspense>
   );

@@ -1,22 +1,218 @@
 .page {
-  margin: auto;
-  max-width: 720px;
-  padding: 32px 18px 64px;
+  padding-block: 32px max(48px, env(safe-area-inset-bottom));
 }
-.page, .page section, .page label { display: grid; gap: 14px; min-width: 0; }
-.page section { padding: 20px; border-radius: 16px; background: var(--surface); }
-.page canvas { max-width: 100%; max-height: 42vh; border-radius: 12px; }
-.page button, .page input {
-  min-height: 48px;
-  width: 100%;
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(360px, 1fr);
+  align-items: start;
+  gap: 24px;
+  margin-top: 28px;
+}
+.workspace,
+.panel {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 24px;
   min-width: 0;
-  padding: 10px;
-  font: inherit;
-  border: 1px solid var(--muted);
+}
+.workspace {
+  padding: 16px;
+}
+.preview {
+  display: grid;
+  place-items: center;
+  min-height: clamp(390px, 55vh, 620px);
+  background: #f3f8f4;
+  border: 2px dashed #adcbc0;
+  border-radius: 16px;
+}
+.preview[data-active="true"],
+.preview:hover {
+  border-color: var(--accent);
+}
+.preview[data-active="true"] {
+  background: var(--tint);
+}
+.drop {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  padding: 22px;
+}
+.drop > svg {
+  width: 145px;
+  margin-bottom: 10px;
+}
+.drop strong {
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1.28;
+  letter-spacing: -0.04em;
+}
+.drop > span:first-of-type {
+  color: var(--muted);
+  font-size: 14px;
+}
+.drop > span:last-child {
+  margin-top: 10px;
+}
+.preview canvas {
+  max-width: 100%;
+  max-height: 58dvh;
+  width: auto;
+  height: auto;
+  border-radius: 14px;
+}
+.file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+.file b {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 14px;
+}
+.file button {
+  font-size: 14px;
+  padding-inline: 12px;
+}
+.results {
+  padding-top: 4px;
+}
+.results ul {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.results li {
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--bg);
+  padding: 9px;
   border-radius: 10px;
 }
-.page button { background: var(--accent); color: white; }
-.page button:disabled { background: var(--muted); cursor: default; }
-.page ul { display: flex; gap: 12px; flex-wrap: wrap; list-style: none; }
-.page span { display: inline-block; width: 14px; height: 14px; margin-right: 6px; border-radius: 4px; }
-.page small { overflow-wrap: anywhere; }
+.results li span {
+  width: 15px;
+  height: 15px;
+  border-radius: 5px;
+}
+.results li b {
+  margin-left: auto;
+}
+.panel {
+  padding: clamp(18px, 2vw, 30px);
+}
+.panel h2 {
+  font-size: 25px;
+}
+.panel small {
+  overflow-wrap: anywhere;
+}
+.toggle {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  margin-bottom: 26px;
+  padding: 5px;
+  border-radius: 16px;
+  background: #edf1ee;
+}
+.toggle button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 12px;
+  min-height: 48px;
+  font-weight: 750;
+  font-size: 15px;
+  color: var(--muted);
+}
+.toggle button[aria-pressed="true"] {
+  background: var(--accent);
+  color: white;
+}
+.tip {
+  background: var(--tint);
+  color: var(--deep);
+  border-radius: 14px;
+  padding: 14px;
+  font-size: 14px;
+}
+.panel [hidden] {
+  display: none;
+}
+.status {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.status:not(:empty) {
+  margin-top: 16px;
+}
+.status span {
+  display: inline-block;
+  margin-right: 7px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  border-left-color: transparent;
+  width: 14px;
+  height: 14px;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 820px) {
+  .page {
+    padding-top: 14px;
+  }
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 18px;
+  }
+  .preview {
+    min-height: 260px;
+  }
+  .drop {
+    padding: 18px;
+    gap: 9px;
+  }
+  .drop > svg {
+    width: 92px;
+    margin: 0;
+  }
+  .drop strong {
+    font-size: 20px;
+  }
+  .workspace {
+    padding: 10px;
+  }
+  .panel h2 {
+    font-size: 22px;
+  }
+  .toggle {
+    margin-bottom: 18px;
+  }
+  .toggle button {
+    font-size: 14px;
+    gap: 6px;
+  }
+  .panel p {
+    font-size: 15px;
+  }
+}

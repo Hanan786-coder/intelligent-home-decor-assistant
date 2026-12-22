@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Notice } from "../../Interface";
 import { Viewer } from "../../view/Viewer";
 
 export const metadata: Metadata = {
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 export default function SharedPage({ params }: { params: Promise<{ token: string }> }) {
   // The token is only known per request, so it's read inside a Suspense boundary.
   return (
-    <Suspense fallback={<main style={{ padding: 24 }}>Loading…</main>}>
+    <Suspense fallback={<Notice/>}>
       <SharedViewer params={params} />
     </Suspense>
   );

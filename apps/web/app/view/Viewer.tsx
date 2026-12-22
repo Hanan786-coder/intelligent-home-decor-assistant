@@ -3,8 +3,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { DesignView } from "@decor/render3d";
-import { area, arModelUrl, encodeProject, findEntry, getFinish, sceneViewerIntent, t, wallLengths, type Lang, type PinComment, type Project } from "@decor/scene";
+import {
+  area,
+  arModelUrl,
+  encodeProject,
+  findEntry,
+  getFinish,
+  sceneViewerIntent,
+  t,
+  wallLengths,
+  type Lang,
+  type PinComment,
+  type Project,
+} from "@decor/scene";
 import { loadSource, SourceError, type DesignSource, type Loaded } from "./source";
+import { Header, Icon, Notice } from "../Interface";
 import styles from "./viewer.module.css";
 
 interface Draft {
@@ -13,6 +26,10 @@ interface Draft {
 }
 
 const CLICK_SLOP = 6;
+// Leave space around the room in narrow portrait viewports.
+function viewScale(wrap: HTMLElement) {
+  return Math.min(1, Math.max(0.55, wrap.clientWidth / Math.max(1, wrap.clientHeight)));
+}
 
 /** Without `token`, the design is read from the link's #fragment. */
 export function Viewer({ token }: { token?: string }) {
@@ -27,6 +44,7 @@ export function Viewer({ token }: { token?: string }) {
   const [author, setAuthor] = useState("");
   const [focusId, setFocusId] = useState<string | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number; text: string } | null>(null);
+  const [panel, setPanel] = useState<"comments" | "furniture">("comments");
   const [lang, setLang] = useState<Lang>("en");
 
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -43,21 +61,30 @@ export function Viewer({ token }: { token?: string }) {
 
   // ----- Load the design: from the link's #fragment, or by share token -----
   useEffect(() => {
-
     let alive = true;
     const load = () => {
-      const src: DesignSource = token ? { kind: "cloud", token } : { kind: "link", encoded: window.location.hash.slice(1) };
+      const src: DesignSource = token
+        ? { kind: "cloud", token }
+        : { kind: "link", encoded: window.location.hash.slice(1) };
       loadSource(src).then(
         (l) => {
           if (!alive) return;
           setIsAndroid(/Android/i.test(navigator.userAgent));
-          try { setAuthor(localStorage.getItem("decor.author") ?? ""); } catch { /* private browser */ }
+          try {
+            setAuthor(localStorage.getItem("decor.author") ?? "");
+          } catch {
+            /* private browser */
+          }
           setStore(l);
           setProject(l.project);
           setComments(l.comments);
           setError(null);
         },
-        (e) => alive && setError(e instanceof SourceError ? e.message : "Couldn’t load this design. Check your connection and try again."),
+        (e) =>
+          alive &&
+          setError(
+            e instanceof SourceError ? e.message : "Couldn’t load this design. Check your connection and try again.",
+          ),
       );
     };
     load();
@@ -80,7 +107,7 @@ export function Viewer({ token }: { token?: string }) {
         const next = await loadSource({ kind: "cloud", token });
         if (!alive) return;
         setComments(next.comments);
-        setProject(old => JSON.stringify(old) === JSON.stringify(next.project) ? old : next.project);
+        setProject((old) => (JSON.stringify(old) === JSON.stringify(next.project) ? old : next.project));
       } catch (e) {
         if (alive && e instanceof SourceError) {
           setStore(null);
@@ -89,7 +116,9 @@ export function Viewer({ token }: { token?: string }) {
           setDraft(null);
           setError(e.message);
         }
-      } finally { busy = false; }
+      } finally {
+        busy = false;
+      }
     }
     const timer = window.setInterval(refresh, 5000);
     document.addEventListener("visibilitychange", refresh);
@@ -118,7 +147,14 @@ export function Viewer({ token }: { token?: string }) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     const view = new DesignView(renderer, { shadows: true });
     viewRef.current = view;
-    const resize = () => view.setSize(wrap.clientWidth, wrap.clientHeight);
+    view.update({ project, issues: [], selectedId: null, measurements: false });
+    let scale = 1;
+    const resize = () => {
+      view.setSize(wrap.clientWidth, wrap.clientHeight);
+      const next = viewScale(wrap);
+      if (next !== scale) view.zoom(next / scale);
+      scale = next;
+    };
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(wrap);
@@ -169,6 +205,7 @@ export function Viewer({ token }: { token?: string }) {
     gesture.current.moved = 0;
     gesture.current.pan = e.button === 2 || e.shiftKey;
     if (pointers.current.size === 2) {
+      gesture.current.moved = CLICK_SLOP;
       const [a, b] = [...pointers.current.values()];
       gesture.current.pinch = Math.hypot(a.x - b.x, a.y - b.y);
       gesture.current.midX = (a.x + b.x) / 2;
@@ -186,7 +223,15 @@ export function Viewer({ token }: { token?: string }) {
       const id = view.pickItem(p.x, p.y);
       const it = id ? project?.items.find((i) => i.id === id) : undefined;
       const entry = it ? findEntry(it.catalogId) : undefined;
-      setHover(entry ? { x: p.x, y: p.y, text: `${lang === "ur" ? entry.nameUr : entry.name} · ${Math.round(entry.width * 100)}×${Math.round(entry.depth * 100)} cm` } : null);
+      setHover(
+        entry
+          ? {
+              x: p.x,
+              y: p.y,
+              text: `${lang === "ur" ? entry.nameUr : entry.name} · ${Math.round(entry.width * 100)}×${Math.round(entry.depth * 100)} cm`,
+            }
+          : null,
+      );
       return;
     }
     pointers.current.set(e.pointerId, p);
@@ -215,6 +260,7 @@ export function Viewer({ token }: { token?: string }) {
       const p = local(e);
       const hit = viewRef.current.pickSurface(p.x, p.y);
       if (hit) {
+        setPanel("comments");
         setDraft({ point: hit.point, itemId: hit.itemId });
         setFocusId(null);
       }
@@ -231,13 +277,20 @@ export function Viewer({ token }: { token?: string }) {
     setPosting(true);
     try {
       localStorage.setItem("decor.author", author.trim());
-      const c = await store.addComment({ author: author.trim() || "Client", text: draftText.trim(), point: draft.point, itemId: draft.itemId });
-      setComments((list) => [...list.filter(x => x.id !== c.id), c]);
+      const c = await store.addComment({
+        author: author.trim() || "Client",
+        text: draftText.trim(),
+        point: draft.point,
+        itemId: draft.itemId,
+      });
+      setComments((list) => [...list.filter((x) => x.id !== c.id), c]);
       setDraft(null);
       setDraftText("");
       setFocusId(c.id);
     } catch {
-      alert(lang === "ur" ? "تبصرہ محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔" : "Couldn’t save your comment. Please try again.");
+      alert(
+        lang === "ur" ? "تبصرہ محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔" : "Couldn’t save your comment. Please try again.",
+      );
     } finally {
       setPosting(false);
     }
@@ -272,185 +325,279 @@ export function Viewer({ token }: { token?: string }) {
     };
   }, [project]);
 
-  if (error) {
-    return (
-      <main className={styles.message}>
-        <h1>Can’t open this design</h1>
-        <p>{error}</p>
-      </main>
-    );
-  }
-  if (!project || !summary) return <main className={styles.message}>Loading…</main>;
-
+  if (error || !project || !summary) return <Notice error={error} />;
   const rtl = lang === "ur";
+  function changeView(mode: "top" | "reset") {
+    const view = viewRef.current;
+    const wrap = wrapRef.current;
+    if (!view || !wrap) return;
+    view.resetCamera();
+    if (mode === "top") view.topView();
+    view.zoom(viewScale(wrap));
+  }
   return (
-    <main className={styles.layout}>
-      <div
-        ref={wrapRef}
-        className={styles.stage}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={(e) => pointers.current.delete(e.pointerId)}
-        onPointerLeave={() => setHover(null)}
-        onWheel={onWheel}
-        onContextMenu={(e) => e.preventDefault()}
-      >
-        <canvas ref={canvasRef} className={styles.canvas} aria-label="3D view of the room design. Drag to look around; click to pin a comment." />
-        {comments.map((c, i) => (
-          <button
-            key={c.id}
-            ref={(el) => {
-              if (el) pinEls.current.set(c.id, el);
-              else pinEls.current.delete(c.id);
-            }}
-            className={`${styles.pin} ${c.id === focusId ? styles.pinActive : ""}`}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => setFocusId(c.id === focusId ? null : c.id)}
-            aria-label={`Comment ${i + 1} by ${c.author}: ${c.text}`}
-          >
-            <span>{i + 1}</span>
-          </button>
-        ))}
-        {draft ? <div ref={draftEl} className={`${styles.pin} ${styles.pinDraft}`} aria-hidden><span>+</span></div> : null}
-        {hover ? (
-          <div className={styles.tooltip} style={{ left: hover.x + 14, top: hover.y + 14 }}>
-            {hover.text}
-          </div>
-        ) : null}
-        <div className={styles.toolbar}>
-          <button onClick={() => viewRef.current?.resetCamera()}>⌂ {t("resetView", lang)}</button>
-          <button onClick={() => viewRef.current?.topView()}>▦ {lang === "ur" ? "اوپر سے" : "Top view"}</button>
-          {isAndroid ? <button onClick={openAR}>🕶️ {t("arPreview", lang)}</button> : null}
-          <a className={styles.toolbarLink} href={sheetHref()} target="_blank" rel="noopener">📐 {t("carpenterSheet", lang)}</a>
-        </div>
-        <p className={styles.hint}>
-          {lang === "ur" ? "گھمانے کے لیے کھینچیں · زوم کے لیے اسکرول کریں" : "Drag to look around · scroll or pinch to zoom · right-drag to move"}
-        </p>
-      </div>
-
-      <aside className={styles.side} dir={rtl ? "rtl" : "ltr"} lang={lang}>
-        <header className={styles.sideHead}>
-          <div>
-            <h1>{project.name}</h1>
-            <p className={styles.muted}>
-              {summary.size} · {summary.area} m² · {lang === "ur" ? "اونچائی" : "height"} {summary.height} m
-            </p>
-          </div>
-          <button className={styles.langBtn} onClick={() => setLang(rtl ? "en" : "ur")}>
+    <div className={styles.page}>
+      <Header>
+        <div className={styles.headActions}>
+          <button className="btn" onClick={() => setLang(rtl ? "en" : "ur")}>
             {t("language", lang)}
           </button>
-        </header>
-
-        {draft ? (
-          <section className={styles.card}>
-            <h2>
-              📌 {itemLabel(draft.itemId)}
-            </h2>
-            <label className={styles.field}>
-              <span>{t("yourName", lang)}</span>
-              <input value={author} onChange={(e) => setAuthor(e.target.value)} />
-            </label>
-            <label className={styles.field}>
-              <span>{t("comments", lang)}</span>
-              <textarea
-                autoFocus
-                rows={3}
-                value={draftText}
-                onChange={(e) => setDraftText(e.target.value)}
-                placeholder={lang === "ur" ? "مثلاً: ہلکا رنگ" : "e.g. lighter colour"}
-              />
-            </label>
-            <div className={styles.row}>
-              <button className={styles.primary} onClick={post} disabled={!draftText.trim() || posting}>
-                {t("post", lang)}
-              </button>
-              <button onClick={() => setDraft(null)}>{t("cancel", lang)}</button>
-            </div>
-          </section>
-        ) : (
-          <div>
-            <p className={styles.tip}>👆 {t("addComment", lang)}</p>
-            <label className={styles.field}>
-              {rtl ? "تبصرے کے لیے جگہ منتخب کریں" : "Choose a comment location"}
-              <select value="" style={{ minHeight: 44, font: "inherit" }} onChange={e => {
-                const item = project.items.find(i => i.id === e.target.value);
-                const point = item ?? project.room.polygon[0];
-                setDraft({ itemId: item?.id ?? null, point: { x: point.x, y: 0, z: point.z } });
-              }}>
-                <option value="" disabled>{rtl ? "منتخب کریں" : "Select…"}</option>
-                <option value="room">{itemLabel(null)}</option>
-                {project.items.map((it, i) => <option key={it.id} value={it.id}>{i+1}. {itemLabel(it.id)}</option>)}
-              </select>
-            </label>
-          </div>
-        )}
-
-        <section>
-          <h2 aria-live="polite">
-            {t("comments", lang)} ({comments.length})
-          </h2>
-          <ol className={styles.list}>
+          {isAndroid && (
+            <button className="btn" onClick={openAR} aria-label={t("arPreview", lang)}>
+              <Icon name="cube" />
+              <span>{t("arPreview", lang)}</span>
+            </button>
+          )}
+          <a
+            className="btn primary"
+            href={sheetHref()}
+            target="_blank"
+            rel="noopener"
+            aria-label={t("carpenterSheet", lang)}
+          >
+            <Icon name="pdf" />
+            <span>{t("carpenterSheet", lang)}</span>
+          </a>
+        </div>
+      </Header>
+      <main className={"wrap " + styles.layout}>
+        <section className={styles.room} aria-label={rtl ? "کمرہ" : "Room view"}>
+          <div
+            ref={wrapRef}
+            className={styles.stage}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={(e) => pointers.current.delete(e.pointerId)}
+            onPointerLeave={() => setHover(null)}
+            onWheel={onWheel}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <canvas
+              ref={canvasRef}
+              className={styles.canvas}
+              aria-label="3D view of the room design. Drag to look around; click to pin a comment."
+            />
             {comments.map((c, i) => (
-              <li key={c.id} className={c.id === focusId ? styles.focused : ""}>
-                <button className={styles.listBtn} onClick={() => setFocusId(c.id === focusId ? null : c.id)}>
-                  <span className={styles.num}>{i + 1}</span>
-                  <span>
-                    <strong>{c.author}</strong> · {itemLabel(c.itemId)}
-                    <br />
-                    {c.text}
-                  </span>
-                </button>
-                {store?.removeComment ? (
-                  <button
-                    className={styles.remove}
-                    aria-label={`${t("delete", lang)} ${i + 1}`}
-                    onClick={() => {
-                      store.removeComment?.(c.id);
-                      setComments((list) => list.filter((x) => x.id !== c.id));
-                    }}
-                  >
-                    ✕
-                  </button>
-                ) : null}
-              </li>
+              <button
+                key={c.id}
+                ref={(el) => {
+                  if (el) pinEls.current.set(c.id, el);
+                  else pinEls.current.delete(c.id);
+                }}
+                className={`${styles.pin} ${c.id === focusId ? styles.pinActive : ""}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+                onClick={() => {
+                  setPanel("comments");
+                  setFocusId(c.id === focusId ? null : c.id);
+                }}
+                aria-label={`Comment ${i + 1} by ${c.author}: ${c.text}`}
+              >
+                <span>{i + 1}</span>
+              </button>
             ))}
-          </ol>
-          <p className={styles.muted}>
-            {token
-              ? lang === "ur"
-                ? "آپ کے ڈیزائنر یہ تبصرے ایپ میں دیکھتے ہیں۔"
-                : "Your designer sees these comments in the app."
-              : lang === "ur"
-                ? "یہ تبصرے صرف اسی براؤزر میں محفوظ ہیں۔ انہیں ڈیزائنر تک بھیجنے کے لیے ان سے کلاؤڈ لنک مانگیں۔"
-                : "These comments are saved in this browser only. To send them to your designer, ask them for a cloud share link."}
+            {draft ? (
+              <div ref={draftEl} className={`${styles.pin} ${styles.pinDraft}`} aria-hidden>
+                <span>+</span>
+              </div>
+            ) : null}
+            {hover ? (
+              <div
+                className={styles.tooltip}
+                style={{ left: hover.x, top: hover.y, transform: "translate(-50%, -130%)" }}
+              >
+                {hover.text}
+              </div>
+            ) : null}
+          </div>
+          <div role="group" aria-label={rtl ? "منظر" : "View controls"} className={styles.toolbar}>
+            <button title={rtl ? "اوپر سے" : "Top view"} onClick={() => changeView("top")}>
+              <Icon name="top" />
+            </button>
+            <button title={t("resetView", lang)} onClick={() => changeView("reset")}>
+              <Icon name="reset" />
+            </button>
+            <button title={rtl ? "بڑا کریں" : "Zoom in"} onClick={() => viewRef.current?.zoom(1.18)}>
+              <Icon name="plus" />
+            </button>
+            <button title={rtl ? "چھوٹا کریں" : "Zoom out"} onClick={() => viewRef.current?.zoom(1 / 1.18)}>
+              <Icon name="minus" />
+            </button>
+          </div>
+          <p className={styles.hint}>
+            {rtl ? (
+              "گھمانے کے لیے کھینچیں · زوم کے لیے اسکرول کریں"
+            ) : (
+              <>
+                Drag to rotate · Pinch or scroll to zoom<span> · Right-drag to pan</span>
+              </>
+            )}
           </p>
         </section>
+        <aside className={styles.side} dir={rtl ? "rtl" : "ltr"} lang={lang}>
+          <div className={styles.sideHead}>
+            <h1 dir="auto">{project.name}</h1>
+            <dl>
+              {[
+                [rtl ? "رقبہ" : "Floor area", summary.area + " m²"],
+                [rtl ? "پیمائش" : "Room size", summary.size],
+                [rtl ? "اونچائی" : "Height", summary.height + " m"],
+              ].map(([title, val]) => (
+                <div key={title}>
+                  <dt>{title}</dt>
+                  <dd dir="ltr">{val}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div className={styles.switcher}>
+            <button aria-pressed={panel === "comments"} onClick={() => setPanel("comments")}>
+              <Icon name="comment" size={17} />
+              {t("comments", lang)} <span aria-live="polite">{comments.length}</span>
+            </button>
+            <button aria-pressed={panel === "furniture"} onClick={() => setPanel("furniture")}>
+              <Icon name="sofa" size={17} />
+              {t("furniture", lang)} <span>{project.items.length}</span>
+            </button>
+          </div>
+          {panel === "comments" ? (
+            <div className={styles.body}>
+              {draft ? (
+                <section className={styles.card}>
+                  <h2>
+                    <Icon name="pin" /> {itemLabel(draft.itemId)}
+                  </h2>
+                  <label className="field">
+                    <span>{t("yourName", lang)}</span>
+                    <input value={author} onChange={(e) => setAuthor(e.target.value)} />
+                  </label>
+                  <label className="field">
+                    <span>{t("comments", lang)}</span>
+                    <textarea
+                      autoFocus
+                      rows={3}
+                      value={draftText}
+                      onChange={(e) => setDraftText(e.target.value)}
+                      placeholder={lang === "ur" ? "مثلاً: ہلکا رنگ" : "e.g. lighter colour"}
+                    />
+                  </label>
+                  <div className={styles.row}>
+                    <button className={styles.primary} onClick={post} disabled={!draftText.trim() || posting}>
+                      {posting ? "…" : t("post", lang)}
+                    </button>
+                    <button
+                      disabled={posting}
+                      onClick={() => {
+                        setDraft(null);
+                        setDraftText("");
+                      }}
+                    >
+                      {t("cancel", lang)}
+                    </button>
+                  </div>
+                </section>
+              ) : (
+                <div>
+                  <p className={styles.tip}>
+                    <Icon name="pin" />
+                    {t("addComment", lang)}
+                  </p>
+                  <label className="field">
+                    {rtl ? "تبصرے کے لیے جگہ منتخب کریں" : "Choose a comment location"}
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        const item = project.items.find((i) => i.id === e.target.value);
+                        const point = item ?? project.room.polygon[0];
+                        setDraft({ itemId: item?.id ?? null, point: { x: point.x, y: 0, z: point.z } });
+                      }}
+                    >
+                      <option value="" disabled>
+                        {rtl ? "منتخب کریں" : "Select…"}
+                      </option>
+                      <option value="room">{itemLabel(null)}</option>
+                      {project.items.map((it, i) => (
+                        <option key={it.id} value={it.id}>
+                          {i + 1}. {itemLabel(it.id)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
 
-        <section>
-          <h2>{t("furniture", lang)}</h2>
-          <ul className={styles.list}>
-            {project.items.map((it) => {
-              const e = findEntry(it.catalogId);
-              if (!e) return null;
-              const fin = getFinish(it.finish);
-              return (
-                <li key={it.id}>
-                  <span className={styles.swatch} style={{ background: fin.color }} aria-hidden />
-                  <span>
-                    {lang === "ur" ? e.nameUr : e.name}
-                    <span className={styles.muted}>
-                      {" "}
-                      · {Math.round(e.width * 100)}×{Math.round(e.depth * 100)}×{Math.round(e.height * 100)} cm · {lang === "ur" ? fin.nameUr : fin.name}
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          <p className={styles.muted}>⚠️ {t("checkWithTape", lang)}</p>
-        </section>
-      </aside>
-    </main>
+              <section>
+                <ol className={styles.list}>
+                  {comments.map((c, i) => (
+                    <li key={c.id} className={c.id === focusId ? styles.focused : ""}>
+                      <button className={styles.listBtn} onClick={() => setFocusId(c.id === focusId ? null : c.id)}>
+                        <span className={styles.num}>{i + 1}</span>
+                        <span>
+                          <strong>{c.author}</strong> · {itemLabel(c.itemId)}
+                          <br />
+                          {c.text}
+                        </span>
+                      </button>
+                      {store?.removeComment ? (
+                        <button
+                          className={styles.remove}
+                          aria-label={`${t("delete", lang)} ${i + 1}`}
+                          onClick={() => {
+                            if (!confirm(rtl ? "تبصرہ حذف کریں؟" : "Delete this comment?")) return;
+                            store.removeComment?.(c.id);
+                            setComments((list) => list.filter((x) => x.id !== c.id));
+                          }}
+                        >
+                          <Icon name="trash" size={18} />
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ol>
+                <p className={styles.muted}>
+                  {token
+                    ? lang === "ur"
+                      ? "آپ کے ڈیزائنر یہ تبصرے ایپ میں دیکھتے ہیں۔"
+                      : "Your designer sees these comments in the app."
+                    : lang === "ur"
+                      ? "یہ تبصرے صرف اسی براؤزر میں محفوظ ہیں۔ انہیں ڈیزائنر تک بھیجنے کے لیے ان سے کلاؤڈ لنک مانگیں۔"
+                      : "These comments are saved in this browser only. To send them to your designer, ask them for a cloud share link."}
+                </p>
+              </section>
+            </div>
+          ) : (
+            <section className={styles.body}>
+              {!project.items.length && (
+                <p>{rtl ? "اس کمرے میں کوئی فرنیچر نہیں ہے۔" : "There’s no furniture in this room."}</p>
+              )}
+              <ul className={styles.list}>
+                {project.items.map((it) => {
+                  const e = findEntry(it.catalogId);
+                  if (!e) return null;
+                  const fin = getFinish(it.finish);
+                  const fabric = it.fabric ? getFinish(it.fabric) : null;
+                  return (
+                    <li key={it.id}>
+                      <span className={styles.swatch} style={{ background: fabric?.color ?? fin.color }} aria-hidden />
+                      <span>
+                        <strong>{rtl ? e.nameUr : e.name}</strong>
+                        <br />
+                        <span className={styles.muted}>
+                          {Math.round(e.width * 100)}×{Math.round(e.depth * 100)}×{Math.round(e.height * 100)} cm ·{" "}
+                          {rtl ? fin.nameUr : fin.name}
+                          {fabric && " · " + (rtl ? fabric.nameUr : fabric.name)}
+                        </span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className={styles.muted}>{t("checkWithTape", lang)}</p>
+            </section>
+          )}
+        </aside>
+      </main>
+    </div>
   );
 }

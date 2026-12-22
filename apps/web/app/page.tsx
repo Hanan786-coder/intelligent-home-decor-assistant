@@ -1,3 +1,6 @@
+import { Header, Icon, OpenLink } from "./Interface";
+import { Lounge, ToolArt } from "./Artwork";
+import styles from "./home.module.css";
 import Link from "next/link";
 import { demoProject, encodeProject } from "@decor/scene";
 
@@ -10,29 +13,56 @@ async function demoLink() {
 export default async function Home() {
   const demo = await demoLink();
   return (
-    <main style={{ maxWidth: 640, margin: "0 auto", padding: "64px 24px", display: "grid", gap: 20 }}>
-      <h1 style={{ fontSize: 32, lineHeight: 1.15 }}>Home Décor Assistant</h1>
-      <p style={{ color: "var(--muted)" }}>
-        Designers share room designs from the phone app as a link. Open the link to walk around the room in 3D and pin
-        comments on anything you want changed. No app or account needed.
-      </p>
-      <p>
-        <Link
-          href={demo}
-          style={{
-            display: "inline-block",
-            background: "var(--accent)",
-            color: "#fff",
-            padding: "12px 20px",
-            borderRadius: 12,
-            fontWeight: 600,
-            textDecoration: "none",
-          }}
-        >
-          Open the demo design
-        </Link>
-      </p>
-    <Link href="/photo">Segment a room photo or generate a 3D furniture model →</Link>
-    </main>
+    <>
+      <Header page="home" />
+      <main className={"wrap " + styles.home}>
+        <section className={styles.hero}>
+          <div className={styles.intro}>
+            <h1>
+              See your space <br />
+              <span>in 3D.</span>
+            </h1>
+            <p>Walk through a shared room, check furniture sizes and pin comments for your designer.</p>
+            <div className={styles.actions}>
+              <Link className="btn cream" href={demo}>
+                <Icon name="cube" size={21} />
+                View demo room
+              </Link>
+              <OpenLink />
+            </div>
+          </div>
+          <Lounge />
+        </section>
+        <section aria-labelledby="tools">
+          <h2 id="tools">Photo tools</h2>
+          <div className={styles.cards}>
+            <Link className={styles.tool} href="/photo?tool=surfaces">
+              <div>
+                <ToolArt />
+              </div>
+              <div>
+                <h3>Identify room surfaces</h3>
+                <p>Highlight walls, floors and furniture in a room photo.</p>
+              </div>
+              <span>
+                <Icon name="arrow" />
+              </span>
+            </Link>
+            <Link className={styles.tool} href="/photo?tool=model">
+              <div>
+                <ToolArt model />
+              </div>
+              <div>
+                <h3>Generate a 3D model</h3>
+                <p>Turn a furniture photo into a textured 3D model.</p>
+              </div>
+              <span>
+                <Icon name="arrow" />
+              </span>
+            </Link>
+          </div>
+        </section>
+      </main>
+    </>
   );
 }

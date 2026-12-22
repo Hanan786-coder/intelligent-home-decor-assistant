@@ -1,0 +1,233 @@
+.home {
+  padding: 10px 0 max(50px, env(safe-area-inset-bottom));
+  display: grid;
+  gap: clamp(28px, 3.5vw, 52px);
+}
+.hero {
+  position: relative;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 49% 51%;
+  padding: clamp(22px, 2.45vw, 32px) 2.6% clamp(22px, 2.45vw, 32px) 5.4%;
+  border-radius: 30px;
+  background: var(--deep);
+  color: white;
+  overflow: hidden;
+}
+.hero > svg {
+  width: 100%;
+  height: auto;
+}
+.intro {
+  position: relative;
+  z-index: 1;
+  padding-block: 18px;
+}
+.intro h1 {
+  font-size: clamp(44px, 5.25vw, 73px);
+  line-height: 1.03;
+  letter-spacing: -0.063em;
+}
+.intro h1 span {
+  color: var(--peach);
+}
+.intro > p {
+  color: #e1efe9;
+  font-size: clamp(16px, 1.35vw, 19px);
+  line-height: 1.62;
+  max-width: 410px;
+  margin: 22px 8% 30px 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.actions > a,
+.actions > button {
+  min-height: 52px;
+}
+.cards {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+}
+.tool {
+  background: white;
+  display: grid;
+  grid-template-columns: clamp(92px, 9.5vw, 128px) 1fr auto;
+  gap: clamp(14px, 1.6vw, 24px);
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  align-items: center;
+  padding: clamp(16px, 1.6vw, 23px);
+  color: var(--ink);
+  transition:
+    box-shadow 0.2s,
+    border-color 0.2s;
+}
+.tool > div:first-child {
+  background: #e3f1eb;
+  border-radius: 16px;
+  padding: 9%;
+  aspect-ratio: 1.1;
+  display: grid;
+  align-items: center;
+}
+.tool:last-child > div:first-child {
+  background: #fcf0df;
+}
+.tool svg {
+  width: 100%;
+}
+.tool > span {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  background: var(--bg);
+  color: var(--accent);
+}
+.tool p {
+  margin-top: 8px;
+  font-size: clamp(14px, 1.16vw, 16px);
+  max-width: 30ch;
+}
+.tool:hover,
+.tool:focus-visible {
+  border-color: #94b6aa;
+  box-shadow: 0 6px 22px #174b3f10;
+}
+.tool:hover > span {
+  background: var(--accent);
+  color: white;
+}
+@media (max-width: 1060px) {
+  .actions {
+    gap: 8px;
+  }
+  .actions > a,
+  .actions > button {
+    padding-inline: 12px;
+    font-size: 14px;
+  }
+  .hero {
+    padding-inline-start: 4%;
+  }
+  .tool {
+    gap: 14px;
+  }
+  .cards {
+    gap: 14px;
+  }
+  .tool > span {
+    width: 32px;
+    height: 32px;
+  }
+}
+@media (max-width: 900px) {
+  .hero {
+    grid-template-columns: 54% 46%;
+  }
+  .cards {
+    grid-template-columns: 1fr;
+  }
+  .tool p {
+    max-width: none;
+  }
+  .tool {
+    grid-template-columns: 94px 1fr auto;
+  }
+  .intro > p {
+    margin-block: 18px 22px;
+  }
+}
+@media (max-width: 740px) {
+  .home {
+    padding-top: 2px;
+  }
+  .hero {
+    display: flex;
+    flex-direction: column;
+    padding: 26px 20px 18px;
+    border-radius: 23px;
+    text-align: center;
+  }
+  .intro {
+    display: contents;
+  }
+  .intro h1 {
+    font-size: clamp(36px, 8vw, 49px);
+    line-height: 1.08;
+  }
+  .intro h1 br {
+    display: none;
+  }
+  .intro h1 span {
+    display: inline-block;
+  }
+  .intro > p {
+    font-size: 15px;
+    margin: 12px auto 8px;
+    max-width: 36ch;
+    line-height: 1.55;
+  }
+  .hero > svg {
+    width: min(100%, 338px);
+  }
+  .actions {
+    order: 2;
+    width: 100%;
+    margin-top: 10px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .actions > a,
+  .actions > button {
+    min-height: 48px;
+    padding: 10px 5px;
+    gap: 7px;
+  }
+  .cards {
+    margin-top: 14px;
+    gap: 12px;
+  }
+  .tool {
+    grid-template-columns: 74px 1fr 24px;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 17px;
+  }
+  .tool > span {
+    background: none;
+    width: 24px;
+  }
+  .tool h3 {
+    font-size: 17px;
+  }
+  .tool p {
+    font-size: 14px;
+    margin-top: 5px;
+  }
+}
+@media (max-width: 424px) {
+  .actions {
+    grid-template-columns: 1fr;
+  }
+  .hero {
+    padding: 26px 16px 16px;
+  }
+  .hero > svg {
+    max-width: 270px;
+  }
+  .tool {
+    grid-template-columns: 66px 1fr 18px;
+    gap: 11px;
+    padding: 12px;
+  }
+  .tool > span {
+    width: 18px;
+  }
+}
