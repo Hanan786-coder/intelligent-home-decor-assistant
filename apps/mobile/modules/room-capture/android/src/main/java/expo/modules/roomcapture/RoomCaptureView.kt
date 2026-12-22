@@ -48,6 +48,9 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
 
   private val lock = Any()
   private val corners = mutableListOf<FloatArray>() // world x, y, z
+  private val stableFloor = StableFloor()
+  private var hitTime = 0L
+  private var lastFrameTime = -1L
   private var lastHit: FloatArray? = null
   private var floorY: Float? = null
   private val detector = OpeningDetector()
@@ -162,6 +165,7 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
 
   fun pause() {
     surface.onPause()
+    synchronized(lock) { lastHit = null; stableFloor.clear() }
     session?.pause()
   }
 
@@ -169,7 +173,11 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
 
   fun addCorner(): Int = synchronized(lock) {
     val hit = lastHit ?: return -1
+    if (android.os.SystemClock.elapsedRealtime() - hitTime > 250) return -1
+    if (corners.lastOrNull()?.let { spanMetres(it, hit) < .05 } == true) return -1
     corners.add(hit.copyOf())
+    lastHit = null
+    stableFloor.clear()
     corners.size
   }
 
@@ -180,6 +188,8 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
 
   fun resetCorners(): Int = synchronized(lock) {
     corners.clear()
+    stableFloor.clear()
+    lastHit = null
     0
   }
 
@@ -215,8 +225,19 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
       val camera = frame.camera
 
       updateFloor(s,camera)
-      val hit = if (camera.trackingState == TrackingState.TRACKING) aimAtFloor(camera) else null
-      synchronized(lock) { lastHit = hit }
+      val candidate = if (camera.trackingState == TrackingState.TRACKING) aimAtFloor(frame) else null
+      val hit = synchronized(lock) {
+        lastHit = stableFloor.accept(frame.timestamp, candidate)
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        if (frame.timestamp != lastFrameTime) {
+          lastFrameTime = frame.timestamp
+          hitTime = nowMs
+        } else if (nowMs - hitTime > 250) {
+          lastHit = null
+          stableFloor.clear()
+        }
+        lastHit
+      }
 
       val now = System.currentTimeMillis()
       if (now-lastDetection > 420 && floorY != null && camera.trackingState == TrackingState.TRACKING) {
@@ -229,6 +250,7 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
         emitState(camera, hit)
       }
     } catch (e: Throwable) {
+      synchronized(lock) { lastHit = null; stableFloor.clear() }
       Log.w(TAG, "frame failed", e)
     }
   }
@@ -246,30 +268,28 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
       val y = p.centerPose.ty()
       if (lowest == null || y < lowest) lowest = y
     }
-    if (lowest != null) floorY = lowest
     synchronized(lock) {
+      // Refuse to switch levels halfway through a measurement.
+      val reference = corners.firstOrNull()?.get(1)
+      floorY = lowest?.takeIf { reference == null || kotlin.math.abs(it - reference) <= .05f }
       autoCorners = if (corners.isEmpty() && vertical.size>=4 && floorY!=null && camera.trackingState==TrackingState.TRACKING)
         rectangle(vertical,camera,floorY!!) else emptyList()
     }
   }
 
-  /**
-   * Intersect the ray through the screen centre with the floor plane. Using
-   * the infinite plane (not only the detected patch) lets the dot reach
-   * corners where ARCore hasn't mapped the floor yet.
-   */
-  private fun aimAtFloor(camera: Camera): FloatArray? {
+  // Only accept a real ARCore hit inside the mapped floor polygon.
+  private fun aimAtFloor(frame: com.google.ar.core.Frame): FloatArray? {
     val fy = floorY ?: return null
-    val pose = camera.displayOrientedPose
-    val o = pose.translation
-    val z = pose.zAxis // the camera looks along -Z
-    val dx = -z[0]
-    val dy = -z[1]
-    val dz = -z[2]
-    if (dy > -0.05f) return null // looking at or above the horizon
-    val t = (fy - o[1]) / dy
-    if (t <= 0f || t > 8f) return null
-    return floatArrayOf(o[0] + dx * t, fy, o[2] + dz * t)
+    val pose = frame.camera.displayOrientedPose
+    if (pose.ty() - fy !in .3f..2.5f || pose.zAxis[1] < .25f) return null
+    for (hit in frame.hitTest(surfaceWidth / 2f, surfaceHeight / 2f)) {
+      val plane = hit.trackable as? Plane ?: continue
+      if (plane.type != Plane.Type.HORIZONTAL_UPWARD_FACING) continue
+      if (plane.trackingState != TrackingState.TRACKING || !plane.isPoseInPolygon(hit.hitPose)) continue
+      if (hit.distance > 4f || kotlin.math.abs(hit.hitPose.ty() - fy) > .03f) return null
+      return hit.hitPose.translation
+    }
+    return null
   }
 
   private fun displayRotation(): Int = display?.rotation ?: Surface.ROTATION_0
@@ -299,7 +319,7 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
     var live = -1.0
     if (hit != null && snapshot.isNotEmpty()) {
       val last = snapshot.last()
-      live = Math.hypot((hit[0] - last[0]).toDouble(), (hit[2] - last[2]).toDouble())
+      live = spanMetres(hit, last)
     }
     val reason = when (camera.trackingFailureReason) {
       TrackingFailureReason.NONE -> "none"

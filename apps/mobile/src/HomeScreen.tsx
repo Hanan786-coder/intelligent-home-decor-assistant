@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { getFinish, emptyPreferences, area, createProject, rectRoom, t, type Lang, type Preferences, type Project } from '@decor/scene';
+import { Alert, Linking, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { getFinish, resetLearning, area, createProject, rectRoom, t, type Lang, type Preferences, type Project } from '@decor/scene';
 import { WEB_URL, db, pairViewer } from './cloud';
 import { Button, Row, colors } from './ui';
 
@@ -68,6 +68,8 @@ export function HomeScreen({ projects, lang, prefs, onOpen, onCreate, onDelete, 
       ) : (
         <View style={{ gap: 8 }}>
           <Button kind="primary" icon="📷" label={t('scanRoom', lang)} onPress={onScan} />
+          <Button label={ur ? 'تصویر کا تجزیہ اور تھری ڈی ماڈل' : 'Segment photo or generate 3D'} onPress={() =>
+            Linking.openURL(WEB_URL + '/photo').catch(() => Alert.alert(ur ? 'ویب سائٹ نہیں کھلی' : 'Cannot open viewer'))} />
           <Row>
             <Button icon="📏" label={t('typeSizes', lang)} onPress={() => setForm({ name: '', w: '4.5', l: '3.6', h: '2.9' })} style={{ flex: 1 }} />
             <Button icon="🏠" label={t('openDemo', lang)} onPress={onDemo} style={{ flex: 1 }} />
@@ -102,7 +104,7 @@ export function HomeScreen({ projects, lang, prefs, onOpen, onCreate, onDelete, 
         <Text style={styles.muted}>{ur ? 'پسندیدہ انداز' : 'Favourite styles'} · {top(prefs.styles).map(s=>ur?stylesUr[s]:s).join(', ') || '—'}</Text>
         <Text style={styles.muted}>{ur ? 'پسندیدہ رنگ' : 'Favourite finishes'} · {top(prefs.finishes).map(s=>ur?getFinish(s).nameUr:getFinish(s).name).join(', ') || '—'}</Text>
         <Text style={styles.muted}>{ur ? 'اسکین' : 'Completed scans'} · {prefs.scans ?? 0}</Text>
-        <Button label={t('resetLearning', lang)} onPress={() => onPrefs({ ...emptyPreferences(), enabled: prefs.enabled, simple:prefs.simple, lite:prefs.lite, sound:prefs.sound })} />
+        <Button label={t('resetLearning', lang)} onPress={() => onPrefs(resetLearning(prefs))} />
         {(['simple','lite','sound'] as const).map((key,i) => {
           const label = (ur ? ['سادہ انداز','سائے بند کریں','اسکین کی آواز'] : ['Simple mode','Low power · disable shadows','Scan sounds'])[i];
           return <Row key={key}><Text style={[styles.projectName,{flex:1}]}>{label}</Text>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RoomCapture } from '../modules/room-capture';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, Alert, Switch, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   CATALOG,
   FLOOR_FINISHES,
@@ -24,6 +24,7 @@ import {
   recordPreference,
   redo,
   replacePresent,
+  editOneWall,
   rescaleWall,
   setRoomHeight,
   snapRotation,
@@ -198,9 +199,24 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
 
   // Clients' comments, shown as pins as soon as the editor opens.
   useEffect(() => {
-    if (db && cloud) listComments(db, cloud.id).then(setComments, () => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const client = db;
+    const id = cloud?.id;
+    if (!client || !id) return;
+    let alive = true;
+    let busy = false;
+    const refresh = async () => {
+      if (busy || AppState.currentState !== 'active') return;
+      busy = true;
+      try {
+        const next = await listComments(client, id);
+        if (alive) setComments(next);
+      } catch { /* Keep pins on transient errors. Manual refresh reports errors. */ }
+      finally { busy = false; }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [cloud?.id]);
 
   const pins = useMemo(() => comments.map((c, i) => ({ id: c.id, n: i + 1, point: c.point, active: c.id === focusComment })), [comments, focusComment]);
 
@@ -449,6 +465,9 @@ function OpeningsPanel({ project, lang, onApply }: { project: Project; lang: Lan
 
 function MeasurePanel({ project, lang, onApply }: { project: Project; lang: Lang; onApply(p: Project): void }) {
   const walls = getWalls(project.room);
+  const [linked, setLinked] = useState(false);
+  const ur = lang === 'ur';
+  const linkLabel = ur ? 'دیواریں ساتھ بدلیں' : 'Resize linked walls';
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [height, setHeight] = useState(String(Math.round(project.room.height * 100)));
   const hint = (i: number) => {
@@ -456,15 +475,39 @@ function MeasurePanel({ project, lang, onApply }: { project: Project; lang: Lang
     return kinds.join(' ');
   };
   const apply = (i: number) => {
-    const cm = parseFloat(drafts[i] ?? '');
-    if (!(cm > 30 && cm < 3000)) return;
-    const { room, items } = rescaleWall(project.room, project.items, i, cm / 100);
-    onApply({ ...project, room, items });
-    setDrafts((d) => ({ ...d, [i]: '' }));
+    const cm = Number(drafts[i]?.trim());
+    if (!(cm > 30 && cm < 3000)) {
+      Alert.alert(ur ? '۳۰ اور ۳۰۰۰ سینٹی میٹر کے درمیان لمبائی لکھیں' : 'Enter a length between 30 and 3000 cm');
+      return;
+    }
+    const { room, items } = linked
+      ? rescaleWall(project.room, project.items, i, cm / 100)
+      : { room: editOneWall(project.room, i, cm / 100), items: project.items };
+    if (!room || room.openings.some(o => o.offset + o.width > getWalls(room)[o.wallIndex].length + 1e-7)) {
+      Alert.alert(ur ? 'لمبائی درست نہیں۔ دروازے، کھڑکیاں اور باقی دیواریں چیک کریں۔'
+        : 'Cannot fit this length. Check the other walls, doors and windows.');
+      return;
+    }
+    const save = () => {
+      onApply({ ...project, room, items });
+      setDrafts(d => ({ ...d, [i]: '' }));
+    };
+    if (!linked) return save();
+    const changes = getWalls(room).filter(w => Math.abs(w.length - walls[w.index].length) > 1e-7)
+      .map(w => t('wall', lang) + ' ' + (w.index + 1) + ' · ' +
+        (walls[w.index].length * 100).toFixed(1) + ' → ' + (w.length * 100).toFixed(1) + ' cm');
+    Alert.alert(linkLabel, changes.join('\n'), [
+      { text: t('cancel', lang), style: 'cancel' },
+      { text: ur ? 'محفوظ کریں' : 'Apply', onPress: save },
+    ]);
   };
   return (
     <View style={{ gap: 8 }}>
       <Text style={styles.muted}>📏 {t('measureHint', lang)}</Text>
+      <Row>
+        <Text style={{flex:1}}>{linkLabel}</Text>
+        <Switch accessibilityLabel={linkLabel} value={linked} onValueChange={setLinked} />
+      </Row>
       {walls.map((w) => (
         <Row key={w.index}>
           <Text style={styles.wallLabel}>
@@ -480,7 +523,7 @@ function MeasurePanel({ project, lang, onApply }: { project: Project; lang: Lang
             onChangeText={(s) => setDrafts((d) => ({ ...d, [w.index]: s }))}
             onSubmitEditing={() => apply(w.index)}
           />
-          <Button label="✓" onPress={() => apply(w.index)} />
+          <Button compact icon="✓" label={(ur ? 'محفوظ کریں ' : 'Apply length for ') + t('wall', lang) + ' ' + (w.index + 1)} onPress={() => apply(w.index)} />
         </Row>
       ))}
       <Row>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { Alert, SafeAreaView, StyleSheet } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
+import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from 'react-native-safe-area-context';
 import { demoProject, emptyPreferences, makeId, t, type Lang, type Preferences, type Project } from '@decor/scene';
 import { deleteCloudProject } from '@decor/cloud';
 import { CaptureScreen } from './src/CaptureScreen';
@@ -11,6 +12,14 @@ import { loadLang, loadPrefs, loadProjects, saveLang, savePrefs, saveProjects } 
 import { colors } from './src/ui';
 
 export default function App() {
+  return (
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <DecorApp />
+    </SafeAreaProvider>
+  );
+}
+
+function DecorApp() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [prefs, setPrefs] = useState<Preferences>(emptyPreferences());
   const [lang, setLang] = useState<Lang>('en');
@@ -127,5 +136,5 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg, paddingTop: 28 },
+  root: { flex: 1, backgroundColor: colors.bg },
 });

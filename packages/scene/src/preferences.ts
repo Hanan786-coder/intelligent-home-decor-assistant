@@ -77,3 +77,8 @@ export function rankFinishes(ids: string[], prefs: Preferences): string[] {
     .sort((a, b) => b.s - a.s || a.i - b.i)
     .map((x) => x.id);
 }
+
+export function resetLearning(p: Preferences): Preferences {
+  const { enabled, simple, lite, sound } = p;
+  return { ...emptyPreferences(), enabled, simple, lite, sound };
+}

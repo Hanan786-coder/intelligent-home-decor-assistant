@@ -68,6 +68,38 @@ export function Viewer({ token }: { token?: string }) {
     };
   }, [token]);
 
+  // A token is checked again even when the comment list has not changed.
+  useEffect(() => {
+    if (!token || !store || posting) return;
+    let alive = true;
+    let busy = false;
+    async function refresh() {
+      if (!token || busy || document.hidden) return;
+      busy = true;
+      try {
+        const next = await loadSource({ kind: "cloud", token });
+        if (!alive) return;
+        setComments(next.comments);
+        setProject(old => JSON.stringify(old) === JSON.stringify(next.project) ? old : next.project);
+      } catch (e) {
+        if (alive && e instanceof SourceError) {
+          setStore(null);
+          setComments([]);
+          setProject(null);
+          setDraft(null);
+          setError(e.message);
+        }
+      } finally { busy = false; }
+    }
+    const timer = window.setInterval(refresh, 5000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [token, store, posting]);
+
   const focused = comments.find((c) => c.id === focusId);
   const highlightId = focused?.itemId ?? draft?.itemId ?? null;
 
@@ -200,7 +232,7 @@ export function Viewer({ token }: { token?: string }) {
     try {
       localStorage.setItem("decor.author", author.trim());
       const c = await store.addComment({ author: author.trim() || "Client", text: draftText.trim(), point: draft.point, itemId: draft.itemId });
-      setComments((list) => [...list, c]);
+      setComments((list) => [...list.filter(x => x.id !== c.id), c]);
       setDraft(null);
       setDraftText("");
       setFocusId(c.id);
@@ -252,7 +284,7 @@ export function Viewer({ token }: { token?: string }) {
 
   const rtl = lang === "ur";
   return (
-    <div className={styles.layout}>
+    <main className={styles.layout}>
       <div
         ref={wrapRef}
         className={styles.stage}
@@ -337,11 +369,25 @@ export function Viewer({ token }: { token?: string }) {
             </div>
           </section>
         ) : (
-          <p className={styles.tip}>👆 {t("addComment", lang)}</p>
+          <div>
+            <p className={styles.tip}>👆 {t("addComment", lang)}</p>
+            <label className={styles.field}>
+              {rtl ? "تبصرے کے لیے جگہ منتخب کریں" : "Choose a comment location"}
+              <select value="" style={{ minHeight: 44, font: "inherit" }} onChange={e => {
+                const item = project.items.find(i => i.id === e.target.value);
+                const point = item ?? project.room.polygon[0];
+                setDraft({ itemId: item?.id ?? null, point: { x: point.x, y: 0, z: point.z } });
+              }}>
+                <option value="" disabled>{rtl ? "منتخب کریں" : "Select…"}</option>
+                <option value="room">{itemLabel(null)}</option>
+                {project.items.map((it, i) => <option key={it.id} value={it.id}>{i+1}. {itemLabel(it.id)}</option>)}
+              </select>
+            </label>
+          </div>
         )}
 
         <section>
-          <h2>
+          <h2 aria-live="polite">
             {t("comments", lang)} ({comments.length})
           </h2>
           <ol className={styles.list}>
@@ -405,6 +451,6 @@ export function Viewer({ token }: { token?: string }) {
           <p className={styles.muted}>⚠️ {t("checkWithTape", lang)}</p>
         </section>
       </aside>
-    </div>
+    </main>
   );
 }

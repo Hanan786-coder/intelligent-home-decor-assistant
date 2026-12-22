@@ -46,10 +46,11 @@ export async function pushProject(db: Db, p: Project): Promise<NonNullable<Proje
 }
 
 /** Turn the share link off (clients then see "not found") or back on. */
-export async function setShareEnabled(db: Db, cloudId: string, enabled: boolean): Promise<void> {
+export async function setShareEnabled(db: Db, cloudId: string, enabled: boolean): Promise<string> {
   await ensureSession(db);
-  const { error } = await db.from('projects').update({ share_enabled: enabled }).eq('id', cloudId).select('id').single();
+  const { data, error } = await db.from('projects').update({ share_enabled: enabled }).eq('id', cloudId).select('share_token').single();
   if (error) throw error;
+  return data.share_token;
 }
 
 /** Deleting a project deletes its comments too (proposal §7). */

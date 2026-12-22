@@ -53,11 +53,12 @@ export function SharePanel({ project, lang, onCloud, comments, onComments, onFoc
       let link: string;
       if (db) {
         // Upload the latest version; the link stays the same.
-        const cloud = await pushProject(db, project);
+        let cloud = await pushProject(db, project);
         onCloud(cloud);
         if (!cloud.shareEnabled) {
-          await setShareEnabled(db, cloud.id, true);
-          onCloud({ ...cloud, shareEnabled: true });
+          const shareToken = await setShareEnabled(db, cloud.id, true);
+          cloud = { ...cloud, shareToken, shareEnabled: true };
+          onCloud(cloud);
         }
         link = shareLink(WEB_URL, { token: cloud.shareToken });
       } else {
@@ -70,8 +71,8 @@ export function SharePanel({ project, lang, onCloud, comments, onComments, onFoc
     run(t('share', lang), async () => {
       if (!db || !project.cloud) return;
       const enabled = !project.cloud.shareEnabled;
-      await setShareEnabled(db, project.cloud.id, enabled);
-      onCloud({ ...project.cloud, shareEnabled: enabled });
+      const shareToken = await setShareEnabled(db, project.cloud.id, enabled);
+      onCloud({ ...project.cloud, shareToken, shareEnabled: enabled });
     });
 
   const sheet = () =>
