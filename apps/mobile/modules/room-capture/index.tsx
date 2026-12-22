@@ -9,6 +9,10 @@ export interface ScreenPoint {
 }
 
 export interface FrameState {
+  surfaceType?: 'floor' | 'wall' | 'door' | 'window' | '';
+  rectangle?: boolean;
+  wallCount?: number;
+  openings?: Omit<import('@decor/scene').Opening,'id'>[];
   tracking: 'tracking' | 'paused' | 'stopped';
   reason: 'none' | 'bad_state' | 'insufficient_light' | 'excessive_motion' | 'insufficient_features' | 'camera_unavailable';
   floorFound: boolean;
@@ -23,6 +27,7 @@ export interface FrameState {
 }
 
 export interface RoomCaptureViewHandle {
+  useRectangle(): Promise<number>;
   addCorner(): Promise<number>;
   undoCorner(): Promise<number>;
   resetCorners(): Promise<number>;
@@ -34,6 +39,8 @@ export interface RoomCaptureViewProps extends ViewProps {
 }
 
 interface RoomCaptureModule {
+  pickFurniture(): Promise<{aspect:number;red:number;green:number;blue:number} | null>;
+  sound(warning: boolean): Promise<boolean>;
   checkAvailability(): Promise<'ready' | 'needs_install' | 'unsupported' | 'checking'>;
   requestInstall(): Promise<string>;
 }

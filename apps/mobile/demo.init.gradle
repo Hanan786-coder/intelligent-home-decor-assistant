@@ -1,0 +1,16 @@
+// Standalone demo using the installed debug dependency variants.
+// Opt in with gradlew -I ../demo.init.gradle :app:assembleDebug.
+// Keep ordinary debug output (and its Metro support) separate.
+gradle.beforeProject { p ->
+    if (p.path == ':app') {
+        p.pluginManager.withPlugin('com.android.application') {
+            p.layout.buildDirectory.set(p.file('build-demo'))
+            p.android.buildTypes.debug.debuggable = false
+        }
+        p.pluginManager.withPlugin('com.facebook.react') {
+            def config = p.extensions.getByName('react')
+            config.debuggableVariants.set([])
+            config.extraPackagerArgs.set(['--max-workers', '2'])
+        }
+    }
+}

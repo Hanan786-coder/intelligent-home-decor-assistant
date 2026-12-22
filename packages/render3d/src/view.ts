@@ -15,6 +15,7 @@ import { buildMeasureLines, createZone, setZone, ZONE_COLORS } from './overlays'
 import { buildRoom, type RoomMeshes } from './room';
 
 export interface ViewState {
+  lighting?: 'day' | 'dusk' | 'morning';
   project: Project;
   issues: Issue[];
   selectedId: string | null;
@@ -104,6 +105,12 @@ export class DesignView {
       this.rebuildRoom(prev?.project.room !== p.room || !this.roomMeshes);
       this.roomKey = key;
     }
+    const dusk = state.lighting === 'dusk';
+    this.sun.color.set(dusk ? 0xffb678 : state.lighting === 'morning' ? 0xffe0b5 : 0xffffff);
+    this.sun.intensity = dusk ? 1.2 : 1.8;
+    const centre = this.sun.target.position;
+    this.sun.position.x = centre.x + (state.lighting === 'morning' ? -1 : 1) * Math.abs(this.sun.position.x - centre.x);
+    this.sun.position.y = p.room.height * (dusk ? 0.9 : 2.2);
     this.syncItems();
     this.syncOverlays();
   }

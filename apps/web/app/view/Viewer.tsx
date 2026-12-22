@@ -35,20 +35,23 @@ export function Viewer({ token }: { token?: string }) {
   const pinEls = useRef(new Map<string, HTMLElement>());
   const draftEl = useRef<HTMLDivElement>(null);
   const commentsRef = useRef(comments);
-  commentsRef.current = comments;
   const draftRef = useRef(draft);
-  draftRef.current = draft;
+  useEffect(() => {
+    commentsRef.current = comments;
+    draftRef.current = draft;
+  }, [comments, draft]);
 
   // ----- Load the design: from the link's #fragment, or by share token -----
   useEffect(() => {
-    setIsAndroid(/Android/i.test(navigator.userAgent));
-    setAuthor(localStorage.getItem("decor.author") ?? "");
+
     let alive = true;
     const load = () => {
       const src: DesignSource = token ? { kind: "cloud", token } : { kind: "link", encoded: window.location.hash.slice(1) };
       loadSource(src).then(
         (l) => {
           if (!alive) return;
+          setIsAndroid(/Android/i.test(navigator.userAgent));
+          try { setAuthor(localStorage.getItem("decor.author") ?? ""); } catch { /* private browser */ }
           setStore(l);
           setProject(l.project);
           setComments(l.comments);
@@ -77,8 +80,8 @@ export function Viewer({ token }: { token?: string }) {
     try {
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     } catch {
-      setError("Your browser can't show 3D (WebGL2 is off or not supported).");
-      return;
+      const id = requestAnimationFrame(() => setError("Your browser can't show 3D (WebGL2 is off or not supported)."));
+      return () => cancelAnimationFrame(id);
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     const view = new DesignView(renderer, { shadows: true });

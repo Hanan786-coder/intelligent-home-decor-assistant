@@ -63,6 +63,7 @@ export interface Finish {
 }
 
 export interface CatalogEntry {
+  profile?: 'slat' | 'panel' | 'arch';
   id: string;
   name: string;
   nameUr: string;

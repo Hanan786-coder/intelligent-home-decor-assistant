@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { area, createProject, rectRoom, t, type Lang, type Preferences, type Project } from '@decor/scene';
+import { Alert, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { getFinish, emptyPreferences, area, createProject, rectRoom, t, type Lang, type Preferences, type Project } from '@decor/scene';
+import { WEB_URL, db, pairViewer } from './cloud';
 import { Button, Row, colors } from './ui';
 
 interface Props {
@@ -24,6 +25,10 @@ interface Props {
  * already works in the editor.
  */
 export function HomeScreen({ projects, lang, prefs, onOpen, onCreate, onDelete, onDemo, onScan, openNewForm, onPrefs, onToggleLang }: Props) {
+  const ur = lang === 'ur';
+  const top = (scores: Record<string, number>) => Object.keys(scores).filter(k => scores[k]>0).sort((a,b)=>scores[b]-scores[a]).slice(0,3);
+  const stylesUr: Record<string,string> = {modern:'جدید', traditional:'روایتی', carved:'نقاشی', minimal:'سادہ'};
+  const [site, setSite] = useState<string | null>(null);
   const [form, setForm] = useState<{ name: string; w: string; l: string; h: string } | null>(null);
   useEffect(() => {
     if (openNewForm) setForm({ name: '', w: '4.5', l: '3.6', h: '2.9' });
@@ -81,8 +86,10 @@ export function HomeScreen({ projects, lang, prefs, onOpen, onCreate, onDelete, 
                 {area(p.room.polygon).toFixed(1)} m² · {p.items.length} {t('furniture', lang)}
               </Text>
             </View>
-            <Button kind="primary" label="Open" onPress={() => onOpen(p)} />
-            <Button compact icon="🗑" label={t('delete', lang)} onPress={() => onDelete(p.id)} />
+            <Button kind="primary" label={ur ? 'کھولیں' : 'Open'} onPress={() => onOpen(p)} />
+            <Button compact icon="🗑" label={t('delete', lang)} onPress={() => Alert.alert(t('delete',lang), p.name, [
+              {text:t('cancel',lang),style:'cancel'}, {text:t('delete',lang),style:'destructive',onPress:()=>onDelete(p.id)}
+            ])} />
           </Row>
         </View>
       ))}
@@ -92,7 +99,29 @@ export function HomeScreen({ projects, lang, prefs, onOpen, onCreate, onDelete, 
           <Text style={[styles.projectName, { flex: 1 }]}>{t('learning', lang)}</Text>
           <Switch accessibilityLabel={t('learning', lang)} value={prefs.enabled} onValueChange={(enabled) => onPrefs({ ...prefs, enabled })} />
         </Row>
-        <Button label={t('resetLearning', lang)} onPress={() => onPrefs({ enabled: prefs.enabled, styles: {}, categories: {}, finishes: {} })} />
+        <Text style={styles.muted}>{ur ? 'پسندیدہ انداز' : 'Favourite styles'} · {top(prefs.styles).map(s=>ur?stylesUr[s]:s).join(', ') || '—'}</Text>
+        <Text style={styles.muted}>{ur ? 'پسندیدہ رنگ' : 'Favourite finishes'} · {top(prefs.finishes).map(s=>ur?getFinish(s).nameUr:getFinish(s).name).join(', ') || '—'}</Text>
+        <Text style={styles.muted}>{ur ? 'اسکین' : 'Completed scans'} · {prefs.scans ?? 0}</Text>
+        <Button label={t('resetLearning', lang)} onPress={() => onPrefs({ ...emptyPreferences(), enabled: prefs.enabled, simple:prefs.simple, lite:prefs.lite, sound:prefs.sound })} />
+        {(['simple','lite','sound'] as const).map((key,i) => {
+          const label = (ur ? ['سادہ انداز','سائے بند کریں','اسکین کی آواز'] : ['Simple mode','Low power · disable shadows','Scan sounds'])[i];
+          return <Row key={key}><Text style={[styles.projectName,{flex:1}]}>{label}</Text>
+            <Switch accessibilityLabel={label} value={prefs[key] ?? key==='sound'} onValueChange={value=>onPrefs({...prefs,[key]:value})}/></Row>;
+        })}
+      </View>
+      <View style={styles.card}>
+        <Button label={ur ? 'شیئرنگ کی ترتیبات' : 'Sharing settings'} onPress={() => setSite(site === null ? WEB_URL : null)} />
+        {site !== null && <>
+          <Text style={styles.muted}>{ur ? 'صرف اپنے قابل اعتماد سرور کا پتہ درج کریں۔' : 'Use only your trusted viewer. Shared rooms and AR requests go to this site.'}</Text>
+          <TextInput autoCapitalize="none" autoCorrect={false} accessibilityLabel="HTTPS" style={styles.input} value={site} onChangeText={setSite}/>
+          <Button label={ur ? 'رابطہ کریں' : 'Connect viewer'} onPress={async()=>{
+            try {
+              await pairViewer(site,projects.some(p=>p.cloud));
+              setSite(null);
+              Alert.alert(db ? (ur?'کلاؤڈ فعال ہے':'Cloud connected') : (ur?'لنک فعال ہے':'Viewer connected · link sharing only'));
+            } catch(e) { Alert.alert(ur?'رابطہ نہیں ہوا':'Connection failed', String(e)); }
+          }} />
+        </>}
       </View>
     </ScrollView>
   );

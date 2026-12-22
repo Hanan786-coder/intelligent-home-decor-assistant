@@ -13,6 +13,31 @@ export function finishMaterial(id: string): THREE.MeshStandardMaterial {
       roughness: f.roughness,
       metalness: 0,
     });
+    // Data textures work without a DOM, asset downloads or image loaders on Expo GL.
+    if (f.kind !== 'paint') {
+      const size = 128;
+      const pixels = new Uint8Array(size * size * 4);
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const u = 2 * Math.PI * x / size, v = 2 * Math.PI * y / size;
+        const grain = Math.sin(14*v + 1.8*Math.sin(u) + Math.sin(3*u + 2*v));
+        const vein = Math.abs(Math.sin(3*u + 2*v + Math.sin(4*v + Math.sin(3*u))));
+        const noise = Math.sin(371*x + 781*y) * 5217;
+        const value = f.kind === 'wood' || id === 'floor-wood' ? 225 + grain*17 + 8*Math.sin(43*v + grain)
+          : f.kind === 'fabric' ? 224 + 15*Math.cos(32*u)*Math.cos(32*v)
+          : id === 'floor-terrazzo' ? (noise % 1 > 0.85 ? 152 : 244) : 246 - 82*Math.exp(-vein*19);
+        const offset = 4*(x + size*y);
+        pixels.fill(Math.min(255, value + 6*(noise % 1)), offset, offset + 3);
+        pixels[offset+3] = 255;
+      }
+      const map = new THREE.DataTexture(pixels, size, size);
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.magFilter = THREE.LinearFilter;
+      map.minFilter = THREE.LinearMipmapLinearFilter;
+      map.generateMipmaps = true;
+      if (id.startsWith('floor-')) map.repeat.set(3, 3);
+      map.needsUpdate = true;
+      m.map = map;
+    }
     m.name = id;
     cache.set(id, m);
   }

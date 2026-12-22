@@ -4,7 +4,7 @@ import { Alert, SafeAreaView, StyleSheet } from 'react-native';
 import { demoProject, emptyPreferences, makeId, t, type Lang, type Preferences, type Project } from '@decor/scene';
 import { deleteCloudProject } from '@decor/cloud';
 import { CaptureScreen } from './src/CaptureScreen';
-import { db } from './src/cloud';
+import { db, loadViewer } from './src/cloud';
 import { EditorScreen } from './src/EditorScreen';
 import { HomeScreen } from './src/HomeScreen';
 import { loadLang, loadPrefs, loadProjects, saveLang, savePrefs, saveProjects } from './src/storage';
@@ -20,7 +20,7 @@ export default function App() {
   const loaded = useRef(false);
 
   useEffect(() => {
-    Promise.all([loadProjects(), loadPrefs(), loadLang()]).then(([p, pr, l]) => {
+    Promise.all([loadProjects(), loadPrefs(), loadLang(), loadViewer().catch(() => Alert.alert('Viewer settings unavailable'))]).then(([p, pr, l]) => {
       setProjects(p);
       setPrefs(pr);
       setLang(l);
@@ -49,7 +49,7 @@ export default function App() {
   const open = openId ? projects.find((p) => p.id === openId) : undefined;
 
   return (
-    <SafeAreaView style={styles.root}>
+    <SafeAreaView style={[styles.root, {direction: lang === 'ur' ? 'rtl' : 'ltr'}]}>
       <StatusBar style="dark" />
       {scanning ? (
         <CaptureScreen
@@ -61,7 +61,7 @@ export default function App() {
             setTypeSizes((n) => n + 1);
           }}
           onDone={(p, squared) => {
-            updatePrefs({ ...prefs, scans: (prefs.scans ?? 0) + 1 });
+            if (prefs.enabled) updatePrefs({ ...prefs, scans: (prefs.scans ?? 0) + 1 });
             upsert(p);
             setScanning(false);
             setOpenId(p.id);
@@ -98,10 +98,18 @@ export default function App() {
             setScanning(true);
           }}
           openNewForm={typeSizes}
-          onDelete={(id) => {
+          onDelete={async (id) => {
             // Deleting a project also deletes its shared copy and comments.
             const cloud = projects.find((p) => p.id === id)?.cloud;
-            if (db && cloud) deleteCloudProject(db, cloud.id).catch(() => {});
+            if (cloud) {
+              try {
+                if (!db) throw Error();
+                await deleteCloudProject(db, cloud.id);
+              } catch {
+                Alert.alert(lang === 'ur' ? 'حذف نہیں ہوا۔ سرور سے رابطہ کر کے دوبارہ کوشش کریں۔' : 'Could not confirm cloud deletion. Your local copy is safe. Reconnect and try again.');
+                return;
+              }
+            }
             setProjects((list) => list.filter((p) => p.id !== id));
           }}
           onDemo={() => {

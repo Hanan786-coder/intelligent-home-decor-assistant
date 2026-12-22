@@ -57,6 +57,41 @@ export const CATALOG: CatalogEntry[] = [
   { id: 'rug', name: 'Rug', nameUr: 'قالین', category: 'rug', style: 'traditional', width: 2.4, depth: 1.7, height: 0.01, finishes: FABRICS, defaultFinish: 'velvet-maroon', flat: true },
 ];
 
+// Three joinery families, with metric sizes for compact flats through larger drawing rooms.
+// IDs are stable across language switches, exports, and preference sorting.
+const collections = [
+  ['Indus', 'سندھ', 'slat', 'modern', 'teak', 'linen-beige'],
+  ['Lahore', 'لاہور', 'arch', 'carved', 'sheesham', 'velvet-maroon'],
+  ['Hunza', 'ہنزہ', 'panel', 'minimal', 'light-oak', 'fabric-navy'],
+] as const;
+const ranges: [string, string, string, number[], number, number][] = [
+  ['sofa-3', 'Sofa', 'صوفہ', [145, 185, 230], 88, 91],
+  ['armchair', 'Lounge chair', 'آرام کرسی', [68, 76, 85], 78, 97],
+  ['diwan', 'Diwan', 'دیوان', [155, 180, 210], 83, 72],
+  ['bed-king', 'Bed', 'پلنگ', [100, 152, 183], 208, 115],
+  ['wardrobe-3', 'Wardrobe', 'الماری', [110, 160, 220], 61, 210],
+  ['dining-6', 'Dining set', 'کھانے کی میز', [215, 255, 295], 190, 95],
+  ['tv-unit', 'Media console', 'ٹی وی میز', [135, 165, 205], 43, 52],
+  ['coffee-table', 'Centre table', 'درمیانی میز', [75, 100, 125], 60, 44],
+  ['side-table', 'Bedside table', 'بیڈ سائیڈ میز', [38, 48, 58], 41, 55],
+  ['rug', 'Kilim', 'دری', [120, 160, 200], 0, 1],
+];
+for (const [base, label, ur, widths, depth, height] of ranges) {
+  const template = CATALOG.find(e => e.id === base)!;
+  for (const [family, familyUr, profile, style, wood, cloth] of collections) {
+    for (const width of widths) {
+      if (profile === 'arch' && width === widths[0] && ['armchair','bed-king','side-table','rug'].includes(base)) continue;
+      CATALOG.push({
+        ...template, id: base + '-' + profile + '-' + width, profile, style,
+        name: family + ' ' + label + ' · ' + width + ' cm',
+        nameUr: familyUr + ' ' + ur + ' · ' + width + ' سم',
+        width: width / 100, depth: (depth || width * 1.5) / 100, height: height / 100,
+        defaultFinish: template.flat ? cloth : wood, defaultFabric: template.fabrics ? cloth : undefined,
+      });
+    }
+  }
+}
+
 const catalogById = new Map(CATALOG.map((e) => [e.id, e]));
 const finishById = new Map(FINISHES.map((f) => [f.id, f]));
 

@@ -125,8 +125,14 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, Props>(function Desig
     applySize();
     view.update(stateRef.current);
     refreshLabels();
+    let lastRender = -Infinity;
     const loop = (t: number) => {
       if (!viewRef.current) return;
+      if (!shadows && t-lastRender < 31) {
+        frame.current = requestAnimationFrame(loop);
+        return;
+      }
+      lastRender = t;
       view.render(t);
       gl.endFrameEXP();
       frame.current = requestAnimationFrame(loop);
@@ -243,7 +249,7 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, Props>(function Desig
 });
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
+  fill: { flex: 1, direction: 'ltr' },
   label: {
     position: 'absolute',
     width: 64,

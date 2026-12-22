@@ -101,6 +101,7 @@ export function suggestPlacements(
   items: PlacedItem[],
   catalogId: string,
   count = 3,
+  prefs?: import('./preferences').Preferences,
 ): Suggestion[] {
   const entry = getEntry(catalogId);
   const others: Placed[] = resolveItems(items);
@@ -110,6 +111,11 @@ export function suggestPlacements(
   const centreFirst = entry.category === 'table' || entry.category === 'rug' || entry.category === 'dining';
   const raw = centreFirst ? candidatesInCentre(room) : candidatesAlongWalls(room, entry);
 
+  const learned = prefs?.enabled ? prefs.placements?.[entry.category] : undefined;
+  const width = Math.max(...room.polygon.map(q => q.x));
+  const depth = Math.max(...room.polygon.map(q => q.z));
+  const matching = others.filter(o => o.entry.style === entry.style && !o.entry.flat);
+  const affinity = prefs?.enabled ? Math.min(5, prefs.styles[entry.style] ?? 0) : 0;
   const scored: Suggestion[] = [];
   for (const c of raw) {
     const item: PlacedItem = { id: '__candidate__', catalogId, x: c.x, z: c.z, rotation: c.rotation, finish: entry.defaultFinish };
@@ -120,6 +126,12 @@ export function suggestPlacements(
     let reason: Suggestion['reason'] = centreFirst ? 'room-centre' : 'against-wall';
     const p = v(c.x, c.z);
 
+    // Reward familiar zones and complementary groupings only after hard clearance checks.
+    if (learned) score -= 8 * Math.hypot(c.x / width - learned.x, c.z / depth - learned.z);
+    if (matching.length) {
+      const gap = Math.min(...matching.map(o => dist(o.item, p)));
+      score += (2 + affinity) / (1 + Math.abs(gap - 1.8));
+    }
     const doorDist = doors.length ? Math.min(...doors.map((d) => dist(d, p))) : 3;
     score += Math.min(doorDist, 3) * (entry.category === 'bed' ? 10 : 4);
     if (entry.category === 'bed' && doorDist > 2) reason = 'away-from-door';

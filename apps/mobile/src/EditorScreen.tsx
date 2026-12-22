@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { RoomCapture } from '../modules/room-capture';
+import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   CATALOG,
   FLOOR_FINISHES,
@@ -17,6 +18,7 @@ import {
   newItem,
   normalizeAngle,
   pushHistory,
+  learnPosition,
   rankCatalog,
   rankFinishes,
   recordPreference,
@@ -60,7 +62,17 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
   const [history, setHistory] = useState<History<Project>>(() => createHistory(initial));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>('furniture');
-  const [placing, setPlacing] = useState<{ catalogId: string; suggestions: Suggestion[] } | null>(null);
+  const ur = lang === 'ur';
+  const [search, setSearch] = useState('');
+  const [lighting, setLighting] = useState<'morning' | 'day' | 'dusk'>('day');
+  const [more, setMore] = useState(false);
+  const simple = prefs.simple && !more;
+  const tools = PANELS.filter(p => !simple || ['furniture', 'measure', 'share'].includes(p));
+  if (prefs.enabled) tools.sort((a,b) => (prefs.tools?.[b] ?? 0) - (prefs.tools?.[a] ?? 0));
+  const entries = useMemo(() => rankCatalog(CATALOG, prefs).filter(e =>
+    [e.name, e.nameUr, e.category, e.style].join(' ').toLowerCase().includes(search.trim().toLowerCase())
+  ), [search, prefs]);
+  const [placing, setPlacing] = useState<{ catalogId: string; suggestions: Suggestion[]; photoFinish?: string } | null>(null);
   const [comments, setComments] = useState<PinComment[]>([]);
   const [focusComment, setFocusComment] = useState<string | null>(null);
   const dragOrigin = useRef<Project | null>(null);
@@ -112,17 +124,51 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
     dragOrigin.current = null;
     setHistory({ past: [...h.past, origin], present: next, future: [] });
     save(next);
+    const bounds = project.room.polygon;
+    if (prefs.enabled) onPrefs(learnPosition(prefs, getEntry(snapped.catalogId).category,
+      snapped.x / Math.max(...bounds.map(p => p.x)), snapped.z / Math.max(...bounds.map(p => p.z))));
   };
 
   // ----- Adding furniture via suggestions (predictive) -----
-  const startPlacing = (catalogId: string) => {
+  const photoMatch = async (category: 'sofa'|'chair'|'wardrobe'|'table') => {
+    try {
+      const photo = await RoomCapture?.pickFurniture();
+      if (!photo) return;
+      const candidates = CATALOG.filter(e => e.category === category);
+      const difference = (e: typeof candidates[number]) => Math.abs(e.width/e.height - photo.aspect);
+      const match = candidates.sort((a,b)=>difference(a)-difference(b))[0];
+      const distance = (id: string) => {
+        const rgb = parseInt(getFinish(id).color.slice(1),16);
+        return Math.hypot((rgb>>16)-photo.red, ((rgb>>8)&255)-photo.green, (rgb&255)-photo.blue);
+      };
+      const finish = [...(match.fabrics ?? match.finishes)].sort((a,b)=>distance(a)-distance(b))[0];
+      startPlacing(match.id, finish);
+    } catch { Alert.alert(ur?'سادہ پس منظر والی تصویر منتخب کریں':'Choose a clear front view on a plain background.'); }
+  };
+  const choosePhoto = () => Alert.alert(ur?'تصویر سے ملتا جلتا ماڈل':'Match a photo to a 3D model',
+    ur?'سادہ پس منظر میں سامنے کی تصویر لیں۔ سائز کی تصدیق کریں۔':'Choose a front view on a plain background. The closest shape and finish use catalogue dimensions. Check the size.',
+    [{text: ur?'نشست':'Seating',onPress:()=>Alert.alert(ur?'نشست':'Seating',undefined,[
+      {text:ur?'صوفہ':'Sofa',onPress:()=>photoMatch('sofa')},{text:ur?'کرسی':'Chair',onPress:()=>photoMatch('chair')}],{cancelable:true})},
+     {text:ur?'الماری':'Wardrobe',onPress:()=>photoMatch('wardrobe')},{text:ur?'میز':'Table',onPress:()=>photoMatch('table')}],{cancelable:true});
+  const startPlacing = (catalogId: string, photoFinish?: string) => {
     setSelectedId(null);
-    setPlacing({ catalogId, suggestions: suggestPlacements(project.room, project.items, catalogId, 3) });
+    setPlacing({ catalogId, photoFinish, suggestions: suggestPlacements(project.room, project.items, catalogId, 3, prefs) });
   };
   const place = (s: Suggestion | null) => {
     if (!placing) return;
     const c = centroid(project.room.polygon);
     const item = s ? newItem(placing.catalogId, s.x, s.z, s.rotation) : newItem(placing.catalogId, c.x, c.z, 0);
+    const entry = getEntry(item.catalogId);
+    if (prefs.enabled) {
+      const finish = rankFinishes(entry.finishes, prefs)[0];
+      if (prefs.finishes[finish]) item.finish = finish;
+      const fabric = entry.fabrics && rankFinishes(entry.fabrics, prefs)[0];
+      if (fabric && prefs.finishes[fabric]) item.fabric = fabric;
+    }
+    if (placing.photoFinish) {
+      if (entry.fabrics) item.fabric = placing.photoFinish;
+      else item.finish = placing.photoFinish;
+    }
     commit({ ...project, items: [...project.items, item] });
     onPrefs(recordPreference(prefs, { type: 'add', entry: getEntry(placing.catalogId) }));
     setPlacing(null);
@@ -144,6 +190,8 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
 
   const stepHistory = (fn: typeof undo) => {
     const h = fn(history);
+    setPlacing(null);
+    setSelectedId(null);
     setHistory(h);
     save(h.present);
   };
@@ -164,25 +212,26 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
     : { icon: '✅', text: t('allClear', lang), error: false };
 
   const viewState = useMemo(
-    () => ({ project, issues, selectedId, suggestions: placing?.suggestions, suggestionFor: placing?.catalogId, measurements: true }),
-    [project, issues, selectedId, placing],
+    () => ({ project, issues, selectedId, suggestions: placing?.suggestions, suggestionFor: placing?.catalogId, measurements: true, lighting }),
+    [project, issues, selectedId, placing, lighting],
   );
 
   return (
     <View style={styles.screen}>
       <Row style={styles.topBar}>
-        <Button compact icon="←" label="Back" onPress={onBack} />
+        <Button compact icon="←" label={ur ? 'واپس' : 'Back'} onPress={onBack} />
         <Text style={styles.title} numberOfLines={1}>{project.name}</Text>
         <Button compact icon="↶" label={t('undo', lang)} onPress={() => stepHistory(undo)} disabled={!history.past.length} />
         <Button compact icon="↷" label={t('redo', lang)} onPress={() => stepHistory(redo)} disabled={!history.future.length} />
         <Button compact icon="⌂" label={t('resetView', lang)} onPress={() => canvas.current?.resetCamera()} />
-        <Button compact icon="▦" label="Top view" onPress={() => canvas.current?.topView()} />
+        <Button compact icon="▦" label={ur ? 'اوپر سے' : 'Top view'} onPress={() => canvas.current?.topView()} />
         <Button label={t('language', lang)} onPress={onToggleLang} />
       </Row>
 
       <View style={styles.canvas}>
         <DesignCanvas
           ref={canvas}
+          shadows={!prefs.lite}
           state={viewState}
           onSelect={(id) => {
             setPlacing(null);
@@ -201,7 +250,7 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
         </View>
       </View>
 
-      <View style={styles.sheet}>
+      <ScrollView style={{ maxHeight: '46%', flexGrow: 0 }} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheet}>
         {placing ? (
           <PlacingPanel lang={lang} placing={placing} onPlace={place} onCancel={() => setPlacing(null)} entryName={name(getEntry(placing.catalogId))} />
         ) : selected && selectedEntry ? (
@@ -248,26 +297,37 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
         ) : (
           <View style={{ gap: 10 }}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-              {PANELS.map((p) => (
-                <Button key={p} kind={panel === p ? 'primary' : 'plain'} label={t(p, lang)} onPress={() => setPanel(p)} />
+              {prefs.simple && <Button label={more ? (ur ? 'سادہ' : 'Simple') : (ur ? 'مزید' : 'More')} onPress={() => {setMore(!more); setPanel('furniture');}} />}
+              {tools.map((p) => (
+                <Button key={p} kind={panel === p ? 'primary' : 'plain'} label={t(p, lang)} onPress={() => {
+                  setPanel(p);
+                  if (prefs.enabled) onPrefs({ ...prefs, tools: { ...prefs.tools, [p]: (prefs.tools?.[p] ?? 0) + 1 } });
+                }} />
               ))}
+              {!simple && RoomCapture && <Button icon="📷" label={ur?'تصویر سے ماڈل':'Match photo'} onPress={choosePhoto} />}
+              {!simple && <Button icon="☀" label={ur ? ({morning:'صبح',day:'دن',dusk:'شام'})[lighting] : lighting}
+                onPress={() => setLighting(lighting === 'day' ? 'dusk' : lighting === 'dusk' ? 'morning' : 'day')} />}
             </ScrollView>
+            {panel === 'furniture' && <TextInput style={[styles.input,{width:'100%'}]} value={search} onChangeText={setSearch}
+              accessibilityLabel={ur ? 'فرنیچر تلاش کریں' : 'Find furniture'}
+              placeholder={ur ? 'فرنیچر تلاش کریں' : 'Search 100 designs by name, size or style'} />}
             {panel === 'furniture' ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                {rankCatalog(CATALOG, prefs).map((e) => (
+                {!entries.length && <Text style={styles.muted}>{ur ? 'کوئی نتیجہ نہیں' : 'No matches. Try a shorter name.'}</Text>}
+                {entries.map((e) => (
                   <Button
                     key={e.id}
                     icon={CATEGORY_ICON[e.category]}
                     label={name(e)}
                     onPress={() => startPlacing(e.id)}
-                    style={styles.card}
+                    style={[styles.card, {borderBottomWidth: 4, borderBottomColor: getFinish(e.defaultFabric ?? e.defaultFinish).color}]}
                   />
                 ))}
               </ScrollView>
             ) : panel === 'walls' ? (
-              <Swatches title={t('walls', lang)} ids={WALL_PAINTS} value={project.wallPaint} lang={lang} onPick={(id) => commit({ ...project, wallPaint: id })} />
+              <Swatches title={t('walls', lang)} ids={rankFinishes(WALL_PAINTS, prefs)} value={project.wallPaint} lang={lang} onPick={(id) => { commit({ ...project, wallPaint: id }); onPrefs(recordPreference(prefs, { type: 'finish', finishId: id })); }} />
             ) : panel === 'floor' ? (
-              <Swatches title={t('floor', lang)} ids={FLOOR_FINISHES} value={project.floorFinish} lang={lang} onPick={(id) => commit({ ...project, floorFinish: id })} />
+              <Swatches title={t('floor', lang)} ids={rankFinishes(FLOOR_FINISHES, prefs)} value={project.floorFinish} lang={lang} onPick={(id) => { commit({ ...project, floorFinish: id }); onPrefs(recordPreference(prefs, { type: 'finish', finishId: id })); }} />
             ) : panel === 'measure' ? (
               <MeasurePanel project={project} lang={lang} onApply={commit} />
             ) : panel === 'openings' ? (
@@ -287,7 +347,7 @@ export function EditorScreen({ initial, lang, prefs, onPrefs, onChange, onBack, 
             )}
           </View>
         )}
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -359,7 +419,7 @@ function OpeningsPanel({ project, lang, onApply }: { project: Project; lang: Lan
   const walls = getWalls(project.room);
   const setRoom = (room: Project['room']) => onApply({ ...project, room });
   return (
-    <ScrollView style={{ maxHeight: 230 }} contentContainerStyle={{ gap: 8 }}>
+    <View style={{ gap: 8 }}>
       {walls.map((w) => (
         <View key={w.index} style={{ gap: 6 }}>
           <Row>
@@ -383,7 +443,7 @@ function OpeningsPanel({ project, lang, onApply }: { project: Project; lang: Lan
             ))}
         </View>
       ))}
-    </ScrollView>
+    </View>
   );
 }
 
@@ -403,7 +463,7 @@ function MeasurePanel({ project, lang, onApply }: { project: Project; lang: Lang
     setDrafts((d) => ({ ...d, [i]: '' }));
   };
   return (
-    <ScrollView style={{ maxHeight: 230 }} contentContainerStyle={{ gap: 8 }}>
+    <View style={{ gap: 8 }}>
       <Text style={styles.muted}>📏 {t('measureHint', lang)}</Text>
       {walls.map((w) => (
         <Row key={w.index}>
@@ -435,7 +495,7 @@ function MeasurePanel({ project, lang, onApply }: { project: Project; lang: Lang
         />
       </Row>
       <Text style={styles.muted}>⚠️ {t('checkWithTape', lang)}</Text>
-    </ScrollView>
+    </View>
   );
 }
 

@@ -49,6 +49,7 @@ export function SharePanel({ project, lang, onCloud, comments, onComments, onFoc
 
   const share = () =>
     run(t('share', lang), async () => {
+      if (!isPublicHttps(WEB_URL)) throw Error(t('arNeedsSite', lang));
       let link: string;
       if (db) {
         // Upload the latest version; the link stays the same.
@@ -105,7 +106,7 @@ export function SharePanel({ project, lang, onCloud, comments, onComments, onFoc
   };
 
   return (
-    <ScrollView style={{ maxHeight: 260 }} contentContainerStyle={{ gap: 10 }}>
+    <View style={{ gap: 10 }}>
       <Row style={{ flexWrap: 'wrap' }}>
         <Button kind="primary" icon="🔗" label={t('share', lang)} onPress={share} />
         {db && project.cloud ? (
@@ -136,11 +137,22 @@ export function SharePanel({ project, lang, onCloud, comments, onComments, onFoc
           </Row>
           {comments.length === 0 ? <Text style={styles.muted}>{t('noComments', lang)}</Text> : null}
           {comments.map((c, i) => (
-            <Button key={c.id} label={`${i + 1}. ${c.author} · ${itemName(c.itemId)}: ${c.text}`} onPress={() => onFocusComment(c)} style={styles.comment} />
+            <View key={c.id} style={{gap:4}}>
+            <Button label={`${i + 1}. ${c.author} · ${itemName(c.itemId)}: ${c.text}`} onPress={() => onFocusComment(c)} style={styles.comment} />
+            <Button label={lang==='ur'?'تبصرہ حذف کریں':'Delete comment'} onPress={()=>Alert.alert(t('delete',lang),c.text,[
+              {text:t('cancel',lang),style:'cancel'},
+              {text:t('delete',lang),style:'destructive',onPress:()=>run(t('delete',lang),async()=>{
+                if (!db || !project.cloud) return;
+                const {error} = await db.from('comments').delete().eq('project_id',project.cloud.id).eq('id',c.id).select('id').single();
+                if(error) throw error;
+                onComments(comments.filter(item=>item.id!==c.id));
+              })}
+            ])}/>
+            </View>
           ))}
         </View>
       ) : null}
-    </ScrollView>
+    </View>
   );
 }
 

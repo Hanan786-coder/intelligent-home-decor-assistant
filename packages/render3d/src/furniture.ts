@@ -214,5 +214,33 @@ export function buildFurniture(entry: CatalogEntry, finishId: string, fabricId?:
       rug(g, entry, finishMaterial(finishId));
       break;
   }
+  if (entry.profile) detail(g, entry, wood, fabric);
   return g;
+}
+
+/** Distinct rails, inset panels and turned ornament for the three collections. */
+function detail(g: THREE.Group, e: CatalogEntry, wood: Mat, cloth: Mat) {
+  const { width: w, height: h, depth: d, category: kind, profile } = e;
+  const brass = fixedMaterial('metal');
+  const count = profile === 'panel' ? 2 : profile === 'arch' ? 5 : 8;
+  const span = w * 0.76;
+  for (let i = 0; i < count; i++) {
+    const x = span * ((i + 0.5) / count - 0.5);
+    const rise = profile === 'arch' ? 0.1 * Math.cos(x * Math.PI / span) : 0;
+    const width = span / count * (profile === 'panel' ? 0.95 : 0.46);
+    if (kind === 'rug') {
+      box(g, fixedMaterial('white'), width, 0.001, d * 0.32, x, 0.011, 0).rotation.y = profile === 'arch' ? 0.38 : 0;
+    } else if (kind === 'wardrobe' || kind === 'tv-unit') {
+      box(g, profile === 'panel' ? wood : brass, width, h * 0.28 + rise, 0.012, x, h * 0.62, d/2);
+    } else if (kind === 'bed' || kind === 'diwan' || kind === 'sofa' || kind === 'chair') {
+      const back = kind === 'bed' ? 0.08 : kind === 'diwan' ? 0.02 : e.style === 'carved' && kind === 'chair' ? 0.07 : 0.2;
+      const bottom = kind === 'bed' ? 0.7 : kind === 'diwan' ? 0.43 : 0.55;
+      box(g, profile === 'panel' ? cloth : wood, width, h - bottom - 0.13 + rise, 0.04, x, bottom, -d/2 + back);
+    } else {
+      const top = kind === 'dining' ? 0.76 : h;
+      const edge = (kind === 'dining' ? d - 1 : d) / 2;
+      for (const s of [-1, 1]) box(g, profile === 'arch' ? brass : wood, width * 0.68, 0.06 + rise, 0.025,
+        x * (kind === 'dining' ? 0.7 : 1), top - 0.1 - rise, s * (edge - 0.025));
+    }
+  }
 }

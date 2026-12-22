@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { PermissionsAndroid, Platform, StyleSheet, Text, TextInput, Vibration, View } from 'react-native';
+import { ScrollView, PermissionsAndroid, Platform, StyleSheet, Text, TextInput, Vibration, View } from 'react-native';
 import {
   coachFor,
   createProject,
+  getWall, makeId, signedArea,
   isExperiencedScanner,
   roomFromCorners,
   t,
@@ -30,6 +31,9 @@ type Phase = 'checking' | 'no-module' | 'unsupported' | 'needs-install' | 'no-pe
  * with a short vibration when a problem appears.
  */
 export function CaptureScreen({ lang, prefs, onDone, onCancel, onTypeSizes }: Props) {
+  const [retry, setRetry] = useState(0);
+  const [detected, setDetected] = useState<NonNullable<FrameState['openings']>>([]);
+  const ur = lang === 'ur';
   const [phase, setPhase] = useState<Phase>('checking');
   const [state, setState] = useState<FrameState | null>(null);
   const [name, setName] = useState('');
@@ -58,11 +62,11 @@ export function CaptureScreen({ lang, prefs, onDone, onCancel, onTypeSizes }: Pr
       });
       if (cancelled) return;
       setPhase(granted === PermissionsAndroid.RESULTS.GRANTED ? 'scanning' : 'no-permission');
-    })();
+    })().catch(() => { if (!cancelled) setPhase('unsupported'); });
     return () => {
       cancelled = true;
     };
-  }, [lang]);
+  }, [lang,retry]);
 
   const coach = state
     ? coachFor({ tracking: state.tracking, reason: state.reason, floorFound: state.floorFound, hit: state.hit, corners: state.cornerCount })
@@ -71,17 +75,24 @@ export function CaptureScreen({ lang, prefs, onDone, onCancel, onTypeSizes }: Pr
   // A short buzz when a new problem appears, so the tip isn't missed.
   useEffect(() => {
     const p = coach.problem ? coach.key : null;
-    if (p && p !== lastProblem.current) Vibration.vibrate(60);
+    if (p && p !== lastProblem.current) {
+      Vibration.vibrate(60);
+      if (prefs.sound !== false) RoomCapture?.sound(true).catch(()=>{});
+    }
     lastProblem.current = p;
   }, [coach.key, coach.problem]);
 
   const addCorner = async () => {
     const n = (await view.current?.addCorner()) ?? -1;
-    if (n > 0) Vibration.vibrate(25);
+    if (n > 0) {
+      Vibration.vibrate(25);
+      if (prefs.sound !== false) RoomCapture?.sound(false).catch(()=>{});
+    }
   };
 
   const finish = async () => {
     corners.current = (await view.current?.getCorners()) ?? [];
+    setDetected(state?.openings ?? []);
     if (corners.current.length >= 3) setPhase('naming');
   };
 
@@ -90,6 +101,15 @@ export function CaptureScreen({ lang, prefs, onDone, onCancel, onTypeSizes }: Pr
     if (!(h >= 2 && h <= 6)) return setError(t('height', lang));
     try {
       const { room, squared } = roomFromCorners(corners.current, h);
+      const count = room.polygon.length;
+      const reversed = signedArea(corners.current) < 0;
+      if (count === corners.current.length) for (const o of detected) {
+        if (o.wallIndex >= count || o.sill + o.height >= h) continue;
+        const wallIndex = reversed ? (2*count - 2 - o.wallIndex) % count : o.wallIndex;
+        const len = getWall(room, wallIndex).length;
+        const offset = reversed ? len - o.offset - o.width : o.offset;
+        if (offset >= 0 && offset+o.width <= len) room.openings.push({...o,id:makeId('o'),wallIndex,offset});
+      }
       onDone(createProject(name.trim() || t('newRoom', lang), room), squared);
     } catch (e) {
       setError(String(e instanceof Error ? e.message : e));
@@ -110,7 +130,7 @@ export function CaptureScreen({ lang, prefs, onDone, onCancel, onTypeSizes }: Pr
     return (
       <View style={[styles.screen, styles.center]}>
         <Text style={styles.message}>{msg}</Text>
-        {phase === 'needs-install' ? <Button kind="primary" label="Install" onPress={() => RoomCapture?.requestInstall().then(() => setPhase('checking'))} /> : null}
+        {phase === 'needs-install' ? <Button kind="primary" label={ur?'انسٹال کریں':'Install'} onPress={() => RoomCapture?.requestInstall().then(() => {setPhase('checking');setRetry(i=>i+1);}).catch(()=>setPhase('unsupported'))} /> : null}
         <Row>
           <Button kind="primary" label={t('typeSizes', lang)} onPress={onTypeSizes} />
           <Button label={t('cancel', lang)} onPress={onCancel} />
@@ -124,8 +144,11 @@ export function CaptureScreen({ lang, prefs, onDone, onCancel, onTypeSizes }: Pr
   const n = state?.cornerCount ?? 0;
 
   return (
-    <View style={styles.screen}>
-      <RoomCaptureView ref={view} style={StyleSheet.absoluteFill} onFrameState={(e) => setState(e.nativeEvent)} />
+    <View style={[styles.screen,{direction:'ltr'}]}>
+      <RoomCaptureView ref={view} style={StyleSheet.absoluteFill} onFrameState={(e) => {
+        if (e.nativeEvent.error) setPhase('unsupported');
+        else setState(e.nativeEvent);
+      }} />
 
       {/* Outline so far, the live edge to the aiming dot, and the dot itself. */}
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -158,6 +181,10 @@ export function CaptureScreen({ lang, prefs, onDone, onCancel, onTypeSizes }: Pr
           <Text style={styles.panelTitle}>
             {n} {lang === 'ur' ? 'کونے' : 'corners'}
           </Text>
+          {!!detected.length && <Text style={styles.muted}>{ur?'اندازے چیک کریں۔ غلط نتائج ہٹا دیں۔':'Check the estimates. Tap any incorrect detection to remove it.'}</Text>}
+          <ScrollView style={{maxHeight:144}}>
+            {detected.map((o,i)=><Button key={i} label={'× '+t(o.kind,lang)+' · '+t('wall',lang)+' '+(o.wallIndex+1)+' · '+Math.round(o.width*100)+' × '+Math.round(o.height*100)+' cm'} onPress={()=>setDetected(d=>d.filter((_,j)=>j!==i))}/>)}
+          </ScrollView>
           <TextInput accessibilityLabel={t('roomName', lang)} placeholder={t('roomName', lang)} style={styles.input} value={name} onChangeText={setName} />
           <Text style={styles.muted}>{t('height', lang)}</Text>
           <TextInput accessibilityLabel={t('height', lang)} keyboardType="decimal-pad" style={styles.input} value={height} onChangeText={setHeight} />
@@ -169,6 +196,13 @@ export function CaptureScreen({ lang, prefs, onDone, onCancel, onTypeSizes }: Pr
         </View>
       ) : (
         <View style={styles.controls}>
+          <Text style={[styles.liveText,{width:'100%'}]}>
+            {state?.surfaceType && ('◎ ' + t(state.surfaceType,lang) + ' · ')}
+            {n===0 && (ur?'چار دیواریں اسکین کریں یا کونے منتخب کریں۔ ':'Pan across four walls or tap corners. ')}
+            {ur?'دیواریں':'Wall patches'} {state?.wallCount ?? 0} · {ur?'ممکنہ دروازے اور کھڑکیاں':'Possible openings'} {state?.openings?.length ?? 0}
+            {n>=2 ? (ur?' • ہر دیوار کو مکمل دکھائیں':' · Step back to frame each wall') : ''}
+          </Text>
+          {state?.rectangle && n===0 && <Button label={ur?'چار دیواروں کا اندازہ استعمال کریں':'Use four detected walls'} onPress={()=>view.current?.useRectangle()} />}
           <Button icon="✕" label={t('cancel', lang)} onPress={onCancel} />
           <Button icon="↶" label={t('undo', lang)} onPress={() => view.current?.undoCorner()} disabled={n === 0} />
           <Button kind="primary" icon="＋" label={t('addCorner', lang)} onPress={addCorner} disabled={!state?.hit} style={{ flex: 1, minHeight: 60 }} />
@@ -231,7 +265,7 @@ const styles = StyleSheet.create({
   coachProblem: { backgroundColor: '#fff4d6' },
   coachIcon: { fontSize: 22 },
   coachText: { flex: 1, fontSize: 16, color: colors.ink, fontWeight: '600' },
-  controls: { position: 'absolute', left: 12, right: 12, bottom: 24, flexDirection: 'row', gap: 8, alignItems: 'center' },
+  controls: { flexWrap:'wrap', position: 'absolute', left: 12, right: 12, bottom: 24, flexDirection: 'row', gap: 8, alignItems: 'center' },
   reticle: { position: 'absolute', width: 28, height: 28, borderRadius: 14, borderWidth: 3 },
   reticleOn: { borderColor: '#ffd23f', backgroundColor: 'rgba(255,210,63,0.25)' },
   reticleOff: { borderColor: 'rgba(255,255,255,0.6)' },

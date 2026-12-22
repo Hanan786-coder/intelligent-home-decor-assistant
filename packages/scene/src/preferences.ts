@@ -12,6 +12,19 @@ export interface Preferences {
   finishes: Record<string, number>;
   /** Finished scans; after a few, scan tips get shorter (proposal §8b). */
   scans?: number;
+  simple?: boolean;
+  lite?: boolean;
+  sound?: boolean;
+  tools?: Record<string, number>;
+  placements?: Record<string, { x: number; z: number; count: number }>;
+}
+
+export function learnPosition(p: Preferences, category: string, x: number, z: number): Preferences {
+  if (!p.enabled) return p;
+  const last = p.placements?.[category];
+  const n = Math.min(5, last?.count ?? 0);
+  const position = { x: ((last?.x ?? 0) * n + x) / (n + 1), z: ((last?.z ?? 0) * n + z) / (n + 1), count: n + 1 };
+  return { ...p, placements: { ...p.placements, [category]: position } };
 }
 
 export const emptyPreferences = (): Preferences => ({ enabled: true, styles: {}, categories: {}, finishes: {}, scans: 0 });

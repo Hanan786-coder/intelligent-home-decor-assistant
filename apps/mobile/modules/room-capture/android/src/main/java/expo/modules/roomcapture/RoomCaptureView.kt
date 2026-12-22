@@ -50,6 +50,42 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
   private val corners = mutableListOf<FloatArray>() // world x, y, z
   private var lastHit: FloatArray? = null
   private var floorY: Float? = null
+  private val detector = OpeningDetector()
+  private var lastDetection = 0L
+  private var wallCount = 0
+  private var autoCorners = emptyList<FloatArray>()
+  // Intersect two pairs of opposite vertical planes around the camera.
+  // Ignore small patches and require the dominant directions to agree within 10 degrees.
+  private fun rectangle(planes: List<Plane>, camera: Camera, y: Float): List<FloatArray> {
+    val axis = planes.maxByOrNull { it.extentX * it.extentZ }?.centerPose?.yAxis ?: return emptyList()
+    val len = kotlin.math.hypot(axis[0],axis[2])
+    if (len < .95f) return emptyList()
+    val u = axis[0]/len; val v = axis[2]/len
+    val eye = camera.pose
+    val bounds = FloatArray(4)
+    for (plane in planes) {
+      val pose = plane.centerPose
+      val normal = pose.yAxis
+      val dx = pose.tx()-eye.tx(); val dz = pose.tz()-eye.tz()
+      val alignment = kotlin.math.abs(u*normal[0]+v*normal[2])
+      val side = when {
+        alignment > .985f -> 0
+        alignment < .17f -> 2
+        else -> continue
+      }
+      val offset = if (side==0) u*dx+v*dz else -v*dx+u*dz
+      val index = side + if(offset>0) 1 else 0
+      if (kotlin.math.abs(offset) in .2f..10f && kotlin.math.abs(offset)>kotlin.math.abs(bounds[index])) bounds[index]=offset
+    }
+    if (bounds.any { it==0f } || bounds[1]-bounds[0]<1.5f || bounds[3]-bounds[2]<1.5f) return emptyList()
+    fun point(a:Int,b:Int) = floatArrayOf(eye.tx()+u*bounds[a]-v*bounds[b],y,eye.tz()+v*bounds[a]+u*bounds[b])
+    return listOf(point(0,2),point(1,2),point(1,3),point(0,3))
+  }
+
+  fun useRectangle(): Int = synchronized(lock) {
+    if (corners.isEmpty() && autoCorners.size==4) corners.addAll(autoCorners)
+    corners.size
+  }
   private var lastEmit = 0L
   private var errorReason: String? = null
 
@@ -100,7 +136,7 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
         }
         val s = Session(context)
         val cfg = Config(s)
-        cfg.planeFindingMode = Config.PlaneFindingMode.HORIZONTAL
+        cfg.planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
         cfg.updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
         cfg.focusMode = Config.FocusMode.AUTO
         s.configure(cfg)
@@ -178,11 +214,16 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
       background.draw(frame)
       val camera = frame.camera
 
-      updateFloor(s)
+      updateFloor(s,camera)
       val hit = if (camera.trackingState == TrackingState.TRACKING) aimAtFloor(camera) else null
       synchronized(lock) { lastHit = hit }
 
       val now = System.currentTimeMillis()
+      if (now-lastDetection > 420 && floorY != null && camera.trackingState == TrackingState.TRACKING) {
+        lastDetection = now
+        val points = synchronized(lock) { corners.map { it.copyOf() } }
+        try { detector.observe(frame,points,floorY!!) } catch (ex: Exception) { Log.w(TAG,"Opening scan skipped",ex) }
+      }
       if (now - lastEmit >= 66) {
         lastEmit = now
         emitState(camera, hit)
@@ -193,16 +234,23 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
   }
 
   /** The floor is the lowest tracked upward-facing plane bigger than 0.25 m². */
-  private fun updateFloor(s: Session) {
+  private fun updateFloor(s: Session,camera: Camera) {
+    val vertical = mutableListOf<Plane>()
     var lowest: Float? = null
+    wallCount = 0
     for (p in s.getAllTrackables(Plane::class.java)) {
       if (p.trackingState != TrackingState.TRACKING || p.subsumedBy != null) continue
+      if (p.type == Plane.Type.VERTICAL && p.extentX*p.extentZ > 0.6f) { wallCount++; vertical.add(p) }
       if (p.type != Plane.Type.HORIZONTAL_UPWARD_FACING) continue
       if (p.extentX * p.extentZ < 0.25f) continue
       val y = p.centerPose.ty()
       if (lowest == null || y < lowest) lowest = y
     }
     if (lowest != null) floorY = lowest
+    synchronized(lock) {
+      autoCorners = if (corners.isEmpty() && vertical.size>=4 && floorY!=null && camera.trackingState==TrackingState.TRACKING)
+        rectangle(vertical,camera,floorY!!) else emptyList()
+    }
   }
 
   /**
@@ -269,6 +317,10 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
     }
     val payload = mapOf(
       "tracking" to tracking,
+      "surfaceType" to if (snapshot.size>=3 && tracking=="tracking") detector.surfaces.centre else "",
+      "wallCount" to wallCount,
+      "rectangle" to (autoCorners.size==4),
+      "openings" to detector.results(),
       "reason" to reason,
       "floorFound" to (floorY != null),
       "hit" to (hit != null),
