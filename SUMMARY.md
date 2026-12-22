@@ -4,11 +4,11 @@ Intelligent Home Décor Assistant · HCI & Computer Graphics, NUST SEECS
 Abdul Hanan, Muhammad Muazzam Shafiq, Muhammad Ahmad
 ## Mobile comment sync
 
-Uncommitted on main alongside the separate APK workflow. SharePanel and cloud.ts now connect fresh installs to the viewer on Share. Offline copies remain separate. EditorScreen refreshes on resume. Mobile typecheck passed. With native controls and storage simulated, Share created a live /s/ link and Refresh rendered the pin posted in the web browser. Test room removed. Next verify on Android with a rebuilt APK. Original link type unknown. Old /view# comments remain browser-local.
+Pushed to main in 53968aa. SharePanel and cloud.ts now connect fresh installs to the viewer on Share. Offline copies remain separate. EditorScreen refreshes on resume. Mobile typecheck passed. With native controls and storage simulated, Share created a live /s/ link and Refresh rendered the pin posted in the web browser. Test room removed. Next verify on Android with a rebuilt APK. Original link type unknown. Old /view# comments remain browser-local.
 
 ## Android releases
 
-Uncommitted on main. The manual workflow in `.github/workflows/android-apk.yml` builds a standalone test-signed APK, checks the signature and bundled JavaScript, then publishes a numbered GitHub Release. See README Option A. Actionlint 1.7.12, clean offline npm ci and Expo Android prebuild passed on D:. After approval, push to main and run **Build and release Android APK** to verify Gradle, the release upload and installation on a phone.
+Workflow .github/workflows/android-apk.yml pushed in 50ccb7c. Manual run 51138458181 passed and published [Android APK #1.1](https://github.com/MuazzamShafiq/intelligent-home-decor-assistant/releases/tag/android-51138458181-1). Downloaded APK matched the GitHub SHA-256. Android v2 test signature, four native architectures and JS bundle verified. Next install on Android and test a new Share link and website comment. See README Option A.
 
 ## Deployment update, 22 December 2026
 
