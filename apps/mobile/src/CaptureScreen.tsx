@@ -32,6 +32,7 @@ type Phase = 'checking' | 'no-module' | 'unsupported' | 'needs-install' | 'no-pe
  */
 export function CaptureScreen({ lang, prefs, onDone, onCancel, onTypeSizes }: Props) {
   const [retry, setRetry] = useState(0);
+  const [ceiling, chooseCeiling] = useState<boolean | null>(null);
   const [detected, setDetected] = useState<NonNullable<FrameState['openings']>>([]);
   const ur = lang === 'ur';
   const [phase, setPhase] = useState<Phase>('checking');
@@ -139,13 +140,34 @@ export function CaptureScreen({ lang, prefs, onDone, onCancel, onTypeSizes }: Pr
     );
   }
 
-  const short = isExperiencedScanner(prefs) && !coach.problem && coach.key !== 'coach_first_corner';
+  if (ceiling === null) return (
+    <View style={[styles.screen, styles.center]}>
+      <Text style={styles.panelTitle}>{ur ? 'کونے کہاں لگائیں؟' : 'Which corners can you see?'}</Text>
+      <Button kind="primary" label={ur ? 'فرش کے کونے' : 'Floor corners'} onPress={() => chooseCeiling(false)} />
+      <Button label={ur ? 'چھت کے کونے' : 'Ceiling corners'} onPress={() => chooseCeiling(true)} />
+      <Text style={styles.message}>{ur ? 'اگر فرنیچر راستے میں ہے تو چھت استعمال کریں۔ دیواریں سیدھی اور چھت ہموار ہونی چاہیے۔ اونچائی خود لکھیں۔' : 'Furniture in the way? Use a flat ceiling with vertical walls. Follow the outer edges, avoid false ceilings and enter the height separately.'}</Text>
+      <Button label={t('cancel', lang)} onPress={onCancel} />
+    </View>
+  );
+  const guidance = state?.tracking === 'tracking' ? state.guidance : '';
+  const tip = guidance ? {
+    angle: ceiling ? (ur ? 'فون اوپر کریں' : 'Aim higher at the ceiling.') : (ur ? 'فون نیچے کریں' : 'Aim down at the floor.'),
+    range: ur ? 'کونے کے قریب آئیں۔' : 'Move closer to the corner.',
+    steady: ur ? 'پیلا نقطہ آنے تک فون ساکن رکھیں۔' : 'Hold still until the dot turns yellow.',
+    level: ur ? 'پہلی سطح کو دوبارہ دکھائیں۔' : 'Different level detected. Return to the original surface.',
+    edge: ur ? 'کنارے کا اندازہ ہے۔ ٹیپ سے چیک کریں۔' : 'Estimated edge. Verify with a tape.',
+    map: ur ? 'کونے کے قریب سطح کو آہستہ اسکین کریں۔' : 'Sweep slowly across the surface near the corner.',
+  }[guidance] : ceiling && ['coach_find_floor','coach_aim_floor','coach_first_corner'].includes(coach.key)
+    ? state?.hit ? (ur ? 'چھت کا کونا لگائیں۔' : 'Tap Add corner at the ceiling edge.')
+      : (ur ? 'فون اوپر کر کے چھت اور دیوار آہستہ اسکین کریں۔' : 'Aim up and slowly scan the ceiling and wall junction.')
+    : t(coach.key, lang);
+  const short = !ceiling && !guidance && isExperiencedScanner(prefs) && !coach.problem && coach.key !== 'coach_first_corner';
   const pts = state?.corners ?? [];
   const n = state?.cornerCount ?? 0;
 
   return (
     <View style={[styles.screen,{direction:'ltr'}]}>
-      <RoomCaptureView ref={view} style={StyleSheet.absoluteFill} onFrameState={(e) => {
+      <RoomCaptureView ceiling={ceiling} ref={view} style={StyleSheet.absoluteFill} onFrameState={(e) => {
         if (e.nativeEvent.error) setPhase('unsupported');
         else setState(e.nativeEvent);
       }} />
@@ -158,7 +180,9 @@ export function CaptureScreen({ lang, prefs, onDone, onCancel, onTypeSizes }: Pr
           {(center) => (
             <>
               {state?.hit && pts.length ? <Segment a={pts[pts.length - 1]} b={{ ...center, visible: true }} color="#ffffff" dashed /> : null}
-              <View style={[styles.reticle, { left: center.x - 14, top: center.y - 14 }, state?.hit ? styles.reticleOn : styles.reticleOff]} />
+              <View style={[styles.reticle, { left: center.x - 14, top: center.y - 14 }, state?.hit ? styles.reticleOn : styles.reticleOff]}>
+                {state?.hit && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: '#ffd23f' }} />}
+              </View>
               {state && state.liveDistance > 0 ? (
                 <View style={[styles.liveLabel, { left: center.x - 50, top: center.y + 22 }]}>
                   <Text style={styles.liveText}>{(state.liveDistance * 100).toFixed(0)} cm</Text>
@@ -172,7 +196,7 @@ export function CaptureScreen({ lang, prefs, onDone, onCancel, onTypeSizes }: Pr
       {!short ? (
         <View accessibilityLiveRegion="polite" style={[styles.coach, coach.problem && styles.coachProblem]}>
           <Text style={styles.coachIcon}>{coach.problem ? '⚠️' : '💡'}</Text>
-          <Text style={styles.coachText}>{t(coach.key, lang)}</Text>
+          <Text style={styles.coachText}>{tip}</Text>
         </View>
       ) : null}
 
@@ -197,10 +221,12 @@ export function CaptureScreen({ lang, prefs, onDone, onCancel, onTypeSizes }: Pr
       ) : (
         <View style={styles.controls}>
           <Text style={[styles.liveText,{width:'100%'}]}>
+            {ceiling ? (ur ? 'چھت · اونچائی خود لکھیں' : 'Ceiling · enter height separately') : <>
             {state?.surfaceType && ('◎ ' + t(state.surfaceType,lang) + ' · ')}
             {n===0 && (ur?'چار دیواریں اسکین کریں یا کونے منتخب کریں۔ ':'Pan across four walls or tap corners. ')}
             {ur?'دیواریں':'Wall patches'} {state?.wallCount ?? 0} · {ur?'ممکنہ دروازے اور کھڑکیاں':'Possible openings'} {state?.openings?.length ?? 0}
             {n>=2 ? (ur?' • ہر دیوار کو مکمل دکھائیں':' · Step back to frame each wall') : ''}
+            </>}
           </Text>
           {state?.rectangle && n===0 && <Button label={ur?'چار دیواروں کا اندازہ استعمال کریں':'Use four detected walls'} onPress={()=>view.current?.useRectangle()} />}
           <Button icon="✕" label={t('cancel', lang)} onPress={onCancel} />
@@ -266,7 +292,7 @@ const styles = StyleSheet.create({
   coachIcon: { fontSize: 22 },
   coachText: { flex: 1, fontSize: 16, color: colors.ink, fontWeight: '600' },
   controls: { flexWrap:'wrap', position: 'absolute', left: 12, right: 12, bottom: 24, flexDirection: 'row', gap: 8, alignItems: 'center' },
-  reticle: { position: 'absolute', width: 28, height: 28, borderRadius: 14, borderWidth: 3 },
+  reticle: { position: 'absolute', alignItems: 'center', justifyContent: 'center', width: 28, height: 28, borderRadius: 14, borderWidth: 3 },
   reticleOn: { borderColor: '#ffd23f', backgroundColor: 'rgba(255,210,63,0.25)' },
   reticleOff: { borderColor: 'rgba(255,255,255,0.6)' },
   corner: { position: 'absolute', width: 18, height: 18, borderRadius: 9, backgroundColor: '#ffd23f', borderWidth: 2, borderColor: '#fff' },

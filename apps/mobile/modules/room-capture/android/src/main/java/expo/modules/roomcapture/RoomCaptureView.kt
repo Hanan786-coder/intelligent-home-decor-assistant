@@ -52,6 +52,10 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
   private var hitTime = 0L
   private var lastFrameTime = -1L
   private var lastHit: FloatArray? = null
+  @Volatile var ceiling = false
+  private val targetType get() = if (ceiling) Plane.Type.HORIZONTAL_DOWNWARD_FACING else Plane.Type.HORIZONTAL_UPWARD_FACING
+  private var surfacePlane: Plane? = null
+  private var guidance = ""
   private var floorY: Float? = null
   private val detector = OpeningDetector()
   private var lastDetection = 0L
@@ -224,6 +228,7 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
       background.draw(frame)
       val camera = frame.camera
 
+      guidance = ""
       updateFloor(s,camera)
       val candidate = if (camera.trackingState == TrackingState.TRACKING) aimAtFloor(frame) else null
       val hit = synchronized(lock) {
@@ -236,11 +241,12 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
           lastHit = null
           stableFloor.clear()
         }
+        if (lastHit == null && candidate != null) guidance = "steady"
         lastHit
       }
 
       val now = System.currentTimeMillis()
-      if (now-lastDetection > 420 && floorY != null && camera.trackingState == TrackingState.TRACKING) {
+      if (!ceiling && now-lastDetection > 420 && floorY != null && camera.trackingState == TrackingState.TRACKING) {
         lastDetection = now
         val points = synchronized(lock) { corners.map { it.copyOf() } }
         try { detector.observe(frame,points,floorY!!) } catch (ex: Exception) { Log.w(TAG,"Opening scan skipped",ex) }
@@ -258,38 +264,73 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
   /** The floor is the lowest tracked upward-facing plane bigger than 0.25 m². */
   private fun updateFloor(s: Session,camera: Camera) {
     val vertical = mutableListOf<Plane>()
-    var lowest: Float? = null
+    val reference = synchronized(lock) { corners.firstOrNull()?.get(1) }
+    var selected: Plane? = null
+    var level: Float? = null
+    val direction = if (ceiling) 1f else -1f
     wallCount = 0
     for (p in s.getAllTrackables(Plane::class.java)) {
       if (p.trackingState != TrackingState.TRACKING || p.subsumedBy != null) continue
       if (p.type == Plane.Type.VERTICAL && p.extentX*p.extentZ > 0.6f) { wallCount++; vertical.add(p) }
-      if (p.type != Plane.Type.HORIZONTAL_UPWARD_FACING) continue
-      if (p.extentX * p.extentZ < 0.25f) continue
+      if (p.type != targetType || p.extentX * p.extentZ < .16f) continue
       val y = p.centerPose.ty()
-      if (lowest == null || y < lowest) lowest = y
+      if ((y - camera.pose.ty()) * direction !in .25f..3.8f) continue
+      if (reference != null && kotlin.math.abs(y - reference) > .05f) {
+        guidance = "level"
+        continue
+      }
+      if (level == null || (y - level) * direction > 0f) {
+        level = y
+        selected = p
+      }
     }
     synchronized(lock) {
       // Refuse to switch levels halfway through a measurement.
-      val reference = corners.firstOrNull()?.get(1)
-      floorY = lowest?.takeIf { reference == null || kotlin.math.abs(it - reference) <= .05f }
-      autoCorners = if (corners.isEmpty() && vertical.size>=4 && floorY!=null && camera.trackingState==TrackingState.TRACKING)
+      surfacePlane = selected
+      floorY = level
+      if (level != null) guidance = ""
+      autoCorners = if (!ceiling && corners.isEmpty() && vertical.size>=4 && floorY!=null && camera.trackingState==TrackingState.TRACKING)
         rectangle(vertical,camera,floorY!!) else emptyList()
     }
   }
 
-  // Only accept a real ARCore hit inside the mapped floor polygon.
+  // ARCore may stop mapping just short of a wall. Extrapolate only near
+  // a measured boundary, never through a different tracked horizontal plane.
   private fun aimAtFloor(frame: com.google.ar.core.Frame): FloatArray? {
     val fy = floorY ?: return null
+    val plane = surfacePlane ?: return null
     val pose = frame.camera.displayOrientedPose
-    if (pose.ty() - fy !in .3f..2.5f || pose.zAxis[1] < .25f) return null
+    val axis = pose.zAxis
+    if ((if (ceiling) -axis[1] else axis[1]) < .22f) {
+      guidance = "angle"
+      return null
+    }
+    val distance = (pose.ty() - fy) / axis[1]
+    if (distance !in .25f..4.5f) {
+      guidance = "range"
+      return null
+    }
     for (hit in frame.hitTest(surfaceWidth / 2f, surfaceHeight / 2f)) {
-      val plane = hit.trackable as? Plane ?: continue
-      if (plane.type != Plane.Type.HORIZONTAL_UPWARD_FACING) continue
-      if (plane.trackingState != TrackingState.TRACKING || !plane.isPoseInPolygon(hit.hitPose)) continue
-      if (hit.distance > 4f || kotlin.math.abs(hit.hitPose.ty() - fy) > .03f) return null
+      val p = hit.trackable as? Plane ?: continue
+      if (p.type != targetType || p.trackingState != TrackingState.TRACKING || !p.isPoseInPolygon(hit.hitPose)) continue
+      if (kotlin.math.abs(hit.hitPose.ty() - fy) > .04f) {
+        guidance = "level"
+        return null
+      }
       return hit.hitPose.translation
     }
-    return null
+    val point = floatArrayOf(pose.tx() - axis[0]*distance, fy, pose.tz() - axis[2]*distance)
+    val local = plane.centerPose.inverse().transformPoint(point)
+    val border = plane.polygon.duplicate()
+    border.rewind()
+    val polygon = FloatArray(border.remaining())
+    border.get(polygon)
+    if (!nearBoundary(local[0], local[2], polygon)) {
+      guidance = "map"
+      return null
+    }
+    guidance = "edge"
+    return point
   }
 
   private fun displayRotation(): Int = display?.rotation ?: Surface.ROTATION_0
@@ -337,7 +378,8 @@ class RoomCaptureView(context: Context, appContext: AppContext) : ExpoView(conte
     }
     val payload = mapOf(
       "tracking" to tracking,
-      "surfaceType" to if (snapshot.size>=3 && tracking=="tracking") detector.surfaces.centre else "",
+      "guidance" to guidance,
+      "surfaceType" to if (!ceiling && snapshot.size>=3 && tracking=="tracking") detector.surfaces.centre else "",
       "wallCount" to wallCount,
       "rectangle" to (autoCorners.size==4),
       "openings" to detector.results(),

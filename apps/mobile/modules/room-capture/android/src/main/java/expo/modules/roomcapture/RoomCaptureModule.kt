@@ -81,6 +81,7 @@ class RoomCaptureModule : Module() {
 
     View(RoomCaptureView::class) {
       Events("onFrameState")
+      Prop("ceiling") { view: RoomCaptureView, enabled: Boolean -> view.ceiling = enabled }
       AsyncFunction("useRectangle") { view: RoomCaptureView -> view.useRectangle() }
 
       /** Record the point under the aiming dot. Returns the corner count, or -1 if the dot isn't on the floor. */

@@ -87,7 +87,7 @@ Open `/photo` on the updated viewer, or use **Segment photo or generate 3D** on 
 - **Generate textured GLB** submits a single furniture photo through the server to [Meshy](https://docs.meshy.ai/en/api/image-to-3d) after confirmation. Set server-only `MESHY_API_KEY` and a random private `MODEL_ACCESS_CODE` of at least 20 characters. Only give the code to trusted operators who may spend credits. Save the resulting file before its URL expires. Geometry and scale are inferred. This is a separate model download, independent of the editor's catalogue matching.
 - **Cloud** requires both migrations. Revoking rotates the token. Active clients poll every five seconds. Existing downloaded copies and local fragment links cannot be recalled. Verify with two browsers and the phone, including commenting, revocation and re-sharing. Run `supabase/tests/revoke.sql` in an isolated database with a test user.
 - **Checks** include `npm test`, `npm run typecheck`, `npm run build --workspace web`, and `node apps/web/test/model.test.mjs` on Node 24+ (simulated provider). Test TalkBack, large fonts, Urdu, gesture and three-button navigation, and preference reset on a real phone.
-- **Scan validation** requires a rebuilt APK. Place two marks 30.48 cm apart on the same textured floor. Move slowly to map it, then hold still at each mark. Record five independent measurements and repeat at 1 m and 3 m. The scanner now requires six stable frames inside the tracked floor polygon. If the dot stays inactive, move closer and map more floor. Verify dimensions with a tape before fabrication.
+- **Scan validation** requires a rebuilt APK. Place two marks 30.48 cm apart on the same textured floor. Move slowly to map it, then hold still at each mark. Record five independent measurements and repeat at 1 m and 3 m. Choose floor or ceiling at the start of a scan. Ceiling mode assumes a flat ceiling with matching floor outline. Enter the height separately and add openings manually. The yellow centre means at least five of the last six samples agree, including the newest one. The scanner labels estimated points up to 35 cm past a tracked boundary. If the dot stays inactive, move closer and map more floor. Verify dimensions with a tape before fabrication.
 
 ## Testing on a phone (for teammates)
 
@@ -99,7 +99,7 @@ Someone with the project set up builds the APK once and sends it to you:
 
 ```powershell
 cd apps/mobile
-npx expo prebuild --platform android   # only if apps/mobile/android doesn't exist yet
+npx expo prebuild --platform android
 cd android
 .\gradlew assembleRelease
 ```

@@ -38,17 +38,18 @@ interface ButtonProps {
   onPress(): void;
   kind?: 'primary' | 'plain' | 'danger';
   disabled?: boolean;
+  selected?: boolean;
   style?: StyleProp<ViewStyle>;
   compact?: boolean;
 }
 
 /** Buttons are at least 48 dp tall, with a TalkBack label. */
-export function Button({ label, icon, onPress, kind = 'plain', disabled, style, compact }: ButtonProps) {
+export function Button({ label, icon, onPress, kind = 'plain', disabled, selected, style, compact }: ButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled }}
+      accessibilityState={{ disabled: !!disabled, selected }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [

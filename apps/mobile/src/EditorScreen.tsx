@@ -417,6 +417,7 @@ function Swatches({ title, ids, value, lang, onPick }: { title: string; ids: str
               <Button
                 label={label}
                 compact
+                selected={active}
                 icon={active ? '✓' : ' '}
                 onPress={() => onPick(id)}
                 style={[styles.swatch, { backgroundColor: f.color }, active && styles.swatchActive]}
@@ -530,7 +531,7 @@ function MeasurePanel({ project, lang, onApply }: { project: Project; lang: Lang
         <Text style={styles.wallLabel}>{t('height', lang)}</Text>
         <TextInput accessibilityLabel={t('height', lang)} style={styles.input} keyboardType="numeric" value={height} onChangeText={setHeight} />
         <Button
-          label="✓"
+          compact icon="✓" label={ur ? 'اونچائی محفوظ کریں' : 'Apply ceiling height'}
           onPress={() => {
             const cm = parseFloat(height);
             if (cm > 180 && cm < 600) onApply({ ...project, room: setRoomHeight(project.room, cm / 100) });
