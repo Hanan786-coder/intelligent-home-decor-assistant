@@ -4,9 +4,15 @@ Android app (React Native + Expo) that scans a real room into a measured 3D mode
 
 HCI & Computer Graphics semester project, NUST SEECS.
 
-## What is built (slices 1–6)
+## Live deployment
 
-Status, honestly:
+The [production viewer](https://decor-assistant-nust.vercel.app) uses the Decor Assistant Supabase project. The deployment was uploaded from the workspace. Pushing commits alone does not update it.
+
+On Android, open a room and choose **Share** to upload the current design. Share again to publish later edits at the same address. Use **Refresh** to fetch new pins. Turn sharing off to revoke access. Existing copies or screenshots cannot be revoked. Anonymous ownership belongs to the installation, so keep its app data if you need to manage links.
+
+On a fresh install without environment variables, choose **Sharing settings** and **Connect viewer** with the production URL. Only connect to a trusted viewer. The app reads its public settings from `/api/config`. In offline link mode the design travels in the fragment, pins remain local to the browser and the link cannot be revoked.
+
+## Implementation status
 
 | Part | Checked how |
 | --- | --- |
@@ -14,9 +20,9 @@ Status, honestly:
 | AR model (GLB) and carpenter sheet generators | Unit tests; GLB parsed back with three.js; sheet checked in a browser |
 | Web viewer, `/sheet`, `/api/ar` | Run in a browser on this PC |
 | Phone app | Typechecks, bundles, and the Android debug APK builds. **Not yet run on a phone** |
-| ARCore scanning | Compiles. **Needs testing on the S20 FE** |
-| Supabase sharing and comments | Typechecks and builds. **Not run against a real Supabase project yet** |
-| Scene Viewer AR | Link format unit-tested. **Needs a deployed https site and the phone** |
+| ARCore scanning | AR planes, tapped corners and experimental door/window estimates. Needs physical validation |
+| Supabase sharing and comments | Verified anonymous sign-in, upload, pinned comment sync and revocation against production with a disposable room |
+| Scene Viewer AR | Production HTTPS endpoint returned a GLB for a shared room. Physical placement needs a phone |
 
 - **Room scanning with ARCore:** walk round the room and tap each corner on the floor. Live coaching (too dark, moving too fast, aim at the floor) with a short vibration when something goes wrong. If the room is close to rectangular it is squared up, then you add doors and windows. Typing the sizes still works.
 - **Tape-measure correction:** type any wall's real length and the room stretches along that wall. Door and window widths stay real.
@@ -72,7 +78,7 @@ The Android SDK, emulator images and Gradle cache live on D: (`D:\Android`, `D:\
 ### Sharing, comments and AR (optional setup)
 
 1. Deploy `apps/web` (Vercel's free plan works). AR needs this, because Scene Viewer only loads models over https.
-2. Create a free Supabase project. In **SQL editor**, run `supabase/migrations/20261209000000_init.sql`. In **Authentication → Sign In / Providers**, turn on **Anonymous sign-ins**.
+2. For a separate installation, create a free Supabase project. In **SQL editor**, run both files in `supabase/migrations` in filename order. Do not repeat them on the existing production database. In **Authentication → Sign In / Providers**, turn on **Anonymous sign-ins**.
 3. Copy `apps/mobile/.env.example` to `apps/mobile/.env` and `apps/web/.env.example` to `apps/web/.env.local`, and fill in the site URL and the Supabase URL and anon key (also add them to the Vercel project's environment variables).
 
 Without step 2 the app still shares, using links that carry the design.

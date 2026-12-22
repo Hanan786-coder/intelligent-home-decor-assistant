@@ -2,7 +2,17 @@
 
 Intelligent Home Décor Assistant · HCI & Computer Graphics, NUST SEECS
 Abdul Hanan, Muhammad Muazzam Shafiq, Muhammad Ahmad
-Last updated: 14 December 2026
+## Deployment update, 22 December 2026
+
+The [web viewer](https://decor-assistant-nust.vercel.app) is live and linked to Supabase. A disposable room verified anonymous ownership, browser RPCs, comment sync, server-side GLB generation and link revocation. The local Android and web environment files contain public client configuration and are ignored by Git.
+
+Local main, uncommitted. Added round and double pedestal dressing tables plus drum and tower floor lamps in scene catalog/types, render3d furniture and mobile ui. All four model bounds matched. npm test passed 29 tests and npm run typecheck passed. A live website sofa pin reached the creator through SharePanel’s listComments call. Test room removed. Next test catalogue search and Share → Refresh on Android (no device attached). Web deployment still needs the new models after approval.
+
+The local catalogue now has 104 entries including parametric variants. The editor includes search, low-power rendering, lighting presets, RTL layout, simple mode, a preference summary and photo-to-catalogue matching. Scanning uses AR planes and a small per-frame statistical model. Opening estimates require review. This is not a pretrained semantic network. Device performance, physical accuracy and user studies remain unverified.
+
+## Historical notes from 14 December 2026
+
+The sections below describe the earlier build. Refer to the README for current sharing instructions.
 
 ## In short
 
