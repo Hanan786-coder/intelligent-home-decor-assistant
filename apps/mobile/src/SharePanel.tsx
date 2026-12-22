@@ -1,9 +1,20 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Share, StyleSheet, Text, View } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as IntentLauncher from 'expo-intent-launcher';
-import { arModelUrl, encodeProject, findEntry, isPublicHttps, sceneViewerUrl, shareLink, t, type Lang, type PinComment, type Project } from '@decor/scene';
+import {
+  arModelUrl,
+  encodeProject,
+  findEntry,
+  isPublicHttps,
+  sceneViewerUrl,
+  shareLink,
+  t,
+  type Lang,
+  type PinComment,
+  type Project,
+} from '@decor/scene';
 import { listComments, pushProject, setShareEnabled } from '@decor/cloud';
 import { carpenterSheetHtml } from '@decor/render3d';
 import { WEB_URL, db } from './cloud';
@@ -108,14 +119,19 @@ export function SharePanel({ project, lang, onCloud, comments, onComments, onFoc
 
   return (
     <View style={{ gap: 10 }}>
-      <Row style={{ flexWrap: 'wrap' }}>
-        <Button kind="primary" icon="🔗" label={t('share', lang)} onPress={share} />
+      <View style={{ gap: 8 }}>
+        <Button kind="primary" icon="share" disabled={!!busy} label={t('share', lang)} onPress={share} />
         {db && project.cloud ? (
-          <Button icon={project.cloud.shareEnabled ? '🔒' : '🔓'} label={t(project.cloud.shareEnabled ? 'shareOff' : 'shareOn', lang)} onPress={toggleShare} />
+          <Button
+            icon="lock"
+            disabled={!!busy}
+            label={t(project.cloud.shareEnabled ? 'shareOff' : 'shareOn', lang)}
+            onPress={toggleShare}
+          />
         ) : null}
-        <Button icon="📐" label={t('carpenterSheet', lang)} onPress={sheet} />
-        <Button icon="🕶️" label={t('arPreview', lang)} onPress={ar} />
-      </Row>
+        <Button icon="pdf" disabled={!!busy} label={t('carpenterSheet', lang)} onPress={sheet} />
+        <Button icon="cube" disabled={!!busy} label={t('arPreview', lang)} onPress={ar} />
+      </View>
       {busy ? (
         <Row>
           <ActivityIndicator color={colors.accent} />
@@ -126,7 +142,7 @@ export function SharePanel({ project, lang, onCloud, comments, onComments, onFoc
         <Text style={styles.muted}>
           {lang === 'ur'
             ? 'سرور سیٹ نہیں: لنک میں ڈیزائن شامل ہے اور تبصرے کلائنٹ کے براؤزر میں رہتے ہیں۔'
-            : 'No backend set up: the link carries the design, and comments stay in the client’s browser.'}
+            : 'The link includes a copy of this design. Comments stay in the viewer’s browser.'}
         </Text>
       ) : project.cloud ? (
         <View style={{ gap: 6 }}>
@@ -134,21 +150,42 @@ export function SharePanel({ project, lang, onCloud, comments, onComments, onFoc
             <Text style={styles.h3}>
               {t('comments', lang)} ({comments.length})
             </Text>
-            <Button compact icon="⟳" label={t('refresh', lang)} onPress={refresh} />
+            <Button compact icon="reset" disabled={!!busy} label={t('refresh', lang)} onPress={refresh} />
           </Row>
           {comments.length === 0 ? <Text style={styles.muted}>{t('noComments', lang)}</Text> : null}
           {comments.map((c, i) => (
-            <View key={c.id} style={{gap:4}}>
-            <Button label={`${i + 1}. ${c.author} · ${itemName(c.itemId)}: ${c.text}`} onPress={() => onFocusComment(c)} style={styles.comment} />
-            <Button label={lang==='ur'?'تبصرہ حذف کریں':'Delete comment'} onPress={()=>Alert.alert(t('delete',lang),c.text,[
-              {text:t('cancel',lang),style:'cancel'},
-              {text:t('delete',lang),style:'destructive',onPress:()=>run(t('delete',lang),async()=>{
-                if (!db || !project.cloud) return;
-                const {error} = await db.from('comments').delete().eq('project_id',project.cloud.id).eq('id',c.id).select('id').single();
-                if(error) throw error;
-                onComments(comments.filter(item=>item.id!==c.id));
-              })}
-            ])}/>
+            <View key={c.id} style={{ gap: 4 }}>
+              <Button
+                label={`${i + 1}. ${c.author} · ${itemName(c.itemId)}: ${c.text}`}
+                onPress={() => onFocusComment(c)}
+                style={styles.comment}
+              />
+              <Button
+                kind="danger"
+                label={lang === 'ur' ? 'تبصرہ حذف کریں' : 'Delete comment'}
+                onPress={() =>
+                  Alert.alert(t('delete', lang), c.text, [
+                    { text: t('cancel', lang), style: 'cancel' },
+                    {
+                      text: t('delete', lang),
+                      style: 'destructive',
+                      onPress: () =>
+                        run(t('delete', lang), async () => {
+                          if (!db || !project.cloud) return;
+                          const { error } = await db
+                            .from('comments')
+                            .delete()
+                            .eq('project_id', project.cloud.id)
+                            .eq('id', c.id)
+                            .select('id')
+                            .single();
+                          if (error) throw error;
+                          onComments(comments.filter((item) => item.id !== c.id));
+                        }),
+                    },
+                  ])
+                }
+              />
             </View>
           ))}
         </View>

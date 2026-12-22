@@ -88,7 +88,6 @@ export const DesignCanvas = forwardRef<DesignCanvasHandle, Props>(function Desig
   useEffect(() => {
     viewRef.current?.update(state);
     refreshLabels();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, pins]);
 
   useEffect(
@@ -254,7 +253,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: 64,
     alignItems: 'center',
-    backgroundColor: '#1f4fa8',
+    backgroundColor: '#205488',
     borderRadius: 6,
     paddingVertical: 2,
   },
@@ -264,12 +263,12 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: '#1f4fa8',
+    backgroundColor: '#205488',
     borderWidth: 2,
     borderColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pinActive: { backgroundColor: '#7b4a2d' },
+  pinActive: { backgroundColor: '#145B50' },
   pinText: { color: '#fff', fontWeight: '700', fontSize: 13 },
 });

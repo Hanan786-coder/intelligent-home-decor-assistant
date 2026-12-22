@@ -75,7 +75,7 @@ export class DesignView {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = opts.shadows ?? true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.scene.background = new THREE.Color('#ece7df');
     this.scene.add(new THREE.HemisphereLight(0xfff7ec, 0x8a7d6e, 1.4));
